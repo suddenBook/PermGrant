@@ -41,7 +41,7 @@ Instead of forking thousands of fragile shell commands (`pm grant`, `cmd appops 
 
 ## Building from Source
 
-Requires **JDK 17** and an Android SDK with API 37 platform installed.
+Requires **JDK 21** (targeting JVM 17 bytecode) and an Android SDK with API `37.2` platform installed.
 
 ```bash
 # Run local unit tests and Robolectric Compose UI tests

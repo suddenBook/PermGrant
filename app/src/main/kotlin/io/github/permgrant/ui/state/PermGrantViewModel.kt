@@ -322,7 +322,6 @@ class PermGrantViewModel(
     }
 
     override fun onCleared() {
-        super.onCleared()
         viewModelScope.launch { rootSessionRepository.disconnect() }
     }
 
