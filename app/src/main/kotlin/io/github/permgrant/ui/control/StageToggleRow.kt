@@ -1,7 +1,8 @@
 package io.github.permgrant.ui.control
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
  * @param onCheckedChange Callback invoked when toggled (shape: function (Boolean) -> Unit, units: UI callback).
  * @param modifier Optional Compose modifier (shape: scalar Modifier, units: layout modifier).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StageToggleRow(
     title: String,
@@ -42,9 +44,10 @@ fun StageToggleRow(
         modifier = modifier,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         headlineContent = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = title,

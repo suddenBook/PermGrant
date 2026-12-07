@@ -33,6 +33,11 @@ object PermGrantColorSchemes {
         onSurface = Color(0xFF171D1C),
         surfaceVariant = Color(0xFFDAE5E1),
         onSurfaceVariant = Color(0xFF3F4946),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xFFEFF5F2),
+        surfaceContainer = Color(0xFFE9EFEC),
+        surfaceContainerHigh = Color(0xFFE3EAE7),
+        surfaceContainerHighest = Color(0xFFDDE4E1),
         outline = Color(0xFF6F7976),
         outlineVariant = Color(0xFFBEC9C5),
     )
@@ -61,6 +66,11 @@ object PermGrantColorSchemes {
         onSurface = Color(0xFFDDE4E1),
         surfaceVariant = Color(0xFF3F4946),
         onSurfaceVariant = Color(0xFFBEC9C5),
+        surfaceContainerLowest = Color(0xFF090F0E),
+        surfaceContainerLow = Color(0xFF171D1C),
+        surfaceContainer = Color(0xFF1B2120),
+        surfaceContainerHigh = Color(0xFF252B2A),
+        surfaceContainerHighest = Color(0xFF303635),
         outline = Color(0xFF899390),
         outlineVariant = Color(0xFF3F4946),
     )
