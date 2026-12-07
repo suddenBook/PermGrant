@@ -20,7 +20,7 @@ object ReflectionMethodResolver {
         methodName: String,
         vararg parameterTypes: Class<*>,
     ): Method? = runCatching {
-        targetClass.getMethod(methodName, *parameterTypes)
+        targetClass.getMethod(methodName, *parameterTypes).apply { isAccessible = true }
     }.getOrNull() ?: runCatching {
         targetClass.getDeclaredMethod(methodName, *parameterTypes).apply { isAccessible = true }
     }.getOrNull()
@@ -39,7 +39,7 @@ object ReflectionMethodResolver {
         predicate: (Array<Class<*>>) -> Boolean,
     ): Method? = targetClass.methods.firstOrNull { method ->
         method.name == methodName && predicate(method.parameterTypes)
-    }
+    }?.apply { isAccessible = true }
 
     /**
      * Invokes a reflective method and rethrows the underlying cause instead of InvocationTargetException.
