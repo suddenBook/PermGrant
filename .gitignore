@@ -1,0 +1,31 @@
+# Gradle & build outputs
+.gradle/
+build/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local environment & signing secrets
+local.properties
+*.jks
+*.keystore
+signing.properties
+
+# IDE & editor files
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*~
+
+# Android profiling & captures
+captures/
+*.hprof
+*.apk
+*.ap_
+*.aab
+*.dex
+
+# OS artifacts
+.DS_Store
+Thumbs.db
