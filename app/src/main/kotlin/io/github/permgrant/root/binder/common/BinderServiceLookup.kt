@@ -1,5 +1,6 @@
 package io.github.permgrant.root.binder.common
 
+import android.annotation.SuppressLint
 import android.os.IBinder
 
 /**
@@ -13,6 +14,7 @@ object BinderServiceLookup {
      * @param interfaceClassName Fully qualified AIDL interface name without "$Stub" (shape: scalar String, units: class name).
      * @return Bound AIDL proxy object or null if the service or class does not exist on this Android version (shape: nullable scalar Any, units: Binder proxy).
      */
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     fun getServiceOrNull(serviceName: String, interfaceClassName: String): Any? = runCatching {
         val serviceManagerClass = Class.forName("android.os.ServiceManager")
         val getServiceMethod = serviceManagerClass.getDeclaredMethod("getService", String::class.java)

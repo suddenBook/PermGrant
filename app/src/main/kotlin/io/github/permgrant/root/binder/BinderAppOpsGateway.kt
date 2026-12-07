@@ -1,5 +1,6 @@
 package io.github.permgrant.root.binder
 
+import android.annotation.SuppressLint
 import io.github.permgrant.model.AppOpDescriptor
 import io.github.permgrant.root.binder.common.BinderServiceLookup
 import io.github.permgrant.root.binder.common.ReflectionMethodResolver
@@ -44,6 +45,7 @@ class BinderAppOpsGateway(
      *
      * @return Complete ordered list of discovered AppOps descriptors (shape: [N] AppOpDescriptor, units: op catalog).
      */
+    @SuppressLint("SoonBlockedPrivateApi", "DiscouragedPrivateApi", "PrivateApi")
     override fun discoverAppOps(): List<AppOpDescriptor> {
         val aomClass = Class.forName("android.app.AppOpsManager")
         val intType = Int::class.javaPrimitiveType!!
