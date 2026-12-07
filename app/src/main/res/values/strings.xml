@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PermGrant</string>
+    <string name="nav_control">Control</string>
+    <string name="nav_exclusions">Exclusions</string>
+    <string name="nav_report">Report</string>
+    <string name="action_grant_all">Grant all</string>
+    <string name="action_audit">Audit</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_copy_report">Copy report</string>
+    <string name="action_share_report">Share report</string>
+    <string name="action_retry_root">Retry root check</string>
+    <string name="report_copied">Report copied to clipboard</string>
+</resources>
