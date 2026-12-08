@@ -1,6 +1,7 @@
 package io.github.permgrant.root.service
 
 import android.os.Process
+import io.github.permgrant.root.binder.common.ProcessCommandRunner
 
 /**
  * Detects the active root implementation label inside the privileged root process.
@@ -16,10 +17,8 @@ object RootBackendDetector {
         if (uid != 0) return "Unprivileged (uid $uid)"
 
         val rawVersion = runCatching {
-            val process = ProcessBuilder("su", "-v").redirectErrorStream(true).start()
-            val text = process.inputStream.bufferedReader().use { it.readText() }.trim()
-            process.waitFor()
-            text
+            val result = ProcessCommandRunner.run("su", "-v", timeoutSeconds = 5L)
+            if (result.timedOut) "" else result.output.trim()
         }.getOrNull().orEmpty()
 
         return formatSuVersionOutput(rawVersion)

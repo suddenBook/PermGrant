@@ -96,6 +96,8 @@ class BinderPackageGateway(
             val appInfoClass = appInfo.javaClass
             val uid = appInfoClass.getField("uid").getInt(appInfo)
             val flags = appInfoClass.getField("flags").getInt(appInfo)
+            val isSystemApp = (flags and PermissionFlagConstants.FLAG_SYSTEM) != 0
+            val isPersistent = (flags and PermissionFlagConstants.FLAG_PERSISTENT) != 0
             val targetSdk = appInfoClass.getField("targetSdkVersion").getInt(appInfo)
             @Suppress("UNCHECKED_CAST")
             val requested = (clazz.getField("requestedPermissions").get(packageInfo) as? Array<String>)
@@ -106,9 +108,10 @@ class BinderPackageGateway(
                     packageName = packageName,
                     userId = userId,
                     uid = uid,
-                    isSystemApp = (flags and PermissionFlagConstants.FLAG_SYSTEM) != 0,
+                    isSystemApp = isSystemApp,
                     targetSdkVersion = targetSdk,
                     requestedPermissions = requested,
+                    isPersistent = isPersistent,
                 ),
             )
         }
@@ -184,6 +187,12 @@ class BinderPackageGateway(
             val serviceInfo = runCatching {
                 resolveInfo.javaClass.getField("serviceInfo").get(resolveInfo)
             }.getOrNull() ?: continue
+            val servicePermission = runCatching {
+                serviceInfo.javaClass.getField("permission").get(serviceInfo) as? String
+            }.getOrNull()
+            if (servicePermission != PermissionFlagConstants.PERMISSION_BIND_NOTIFICATION_LISTENER_SERVICE) {
+                continue
+            }
             val pkg = runCatching {
                 serviceInfo.javaClass.getField("packageName").get(serviceInfo) as? String
             }.getOrNull() ?: continue

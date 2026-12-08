@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.os.DeadObjectException
 import android.os.IBinder
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ipc.RootService
@@ -48,7 +49,7 @@ class LibsuRootSessionRepository(
         val service = ensureBoundService()
         val json = withContext(Dispatchers.IO) { service.environmentInfoJson }
         PermGrantJson.codec.decodeFromString<RootEnvironmentInfo>(json)
-    }
+    }.onFailure(::invalidateIfBinderDied)
 
     /**
      * Queries deduplicated package candidates across all active users via AIDL on Dispatchers.IO.
@@ -59,7 +60,7 @@ class LibsuRootSessionRepository(
         val service = ensureBoundService()
         val json = withContext(Dispatchers.IO) { service.listExclusionCandidatesJson() }
         PermGrantJson.codec.decodeFromString<List<ExclusionAppCandidate>>(json)
-    }
+    }.onFailure(::invalidateIfBinderDied)
 
     /**
      * Runs an audit or permission grant pass over AIDL with one-way streaming progress updates.
@@ -87,7 +88,7 @@ class LibsuRootSessionRepository(
             service.executeRunJson(configJson, callback)
         }
         PermGrantJson.codec.decodeFromString<BatchRunReport>(reportJson)
-    }
+    }.onFailure(::invalidateIfBinderDied)
 
     /**
      * Signals the root service to stop the active audit or grant run cooperatively.
@@ -126,8 +127,27 @@ class LibsuRootSessionRepository(
             return@withLock existing
         }
 
+        val staleConn = activeConnection
+        activeService = null
+        activeConnection = null
+        if (staleConn != null) {
+            withContext(Dispatchers.Main.immediate) {
+                runCatching { RootService.unbind(staleConn) }
+            }
+        }
+
         val hasRoot = withContext(Dispatchers.IO) {
-            runCatching { Shell.getShell().isRoot }.getOrDefault(false)
+            // Close any previously cached non-root or dead shell so Retry picks up newly granted su access.
+            val cached = Shell.getCachedShell()
+            if (cached != null && (!cached.isRoot || !cached.isAlive)) {
+                runCatching { cached.close() }
+            }
+            val shell = runCatching { Shell.getShell() }.getOrNull()
+            val granted = shell?.isRoot == true
+            if (!granted && shell != null) {
+                runCatching { shell.close() }
+            }
+            granted
         }
         check(hasRoot) {
             "Root access unavailable. Grant superuser permission to PermGrant in Magisk, KernelSU, or APatch."
@@ -176,6 +196,12 @@ class LibsuRootSessionRepository(
         }
         activeConnection = connection
         proxy
+    }
+
+    private fun invalidateIfBinderDied(error: Throwable) {
+        if (error is DeadObjectException || error.cause is DeadObjectException) {
+            activeService = null
+        }
     }
 
     companion object {

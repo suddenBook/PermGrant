@@ -1,6 +1,7 @@
 package io.github.permgrant.root.binder
 
 import io.github.permgrant.root.binder.common.BinderServiceLookup
+import io.github.permgrant.root.binder.common.ProcessCommandRunner
 import io.github.permgrant.root.binder.common.ReflectionMethodResolver
 import io.github.permgrant.root.gateway.UserGateway
 
@@ -118,10 +119,9 @@ class BinderUserGateway(
      * @return Running user IDs extracted from UserInfo lines (shape: [U] Ints, units: Android user IDs).
      */
     private fun queryRunningUsersFromPmList(): List<Int> {
-        val process = ProcessBuilder("pm", "list", "users").redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        process.waitFor()
-        return parseRunningUserIdsFromPmOutput(output)
+        val result = ProcessCommandRunner.run("pm", "list", "users")
+        if (result.timedOut) return emptyList()
+        return parseRunningUserIdsFromPmOutput(result.output)
     }
 
     companion object {

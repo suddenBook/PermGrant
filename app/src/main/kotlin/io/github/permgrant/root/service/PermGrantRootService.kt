@@ -39,6 +39,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class PermGrantRootService : RootService() {
     private val activeCancelled = AtomicBoolean(false)
+    private val executionLock = Any()
 
     private val userGateway by lazy { BinderUserGateway() }
     private val packageGateway by lazy { BinderPackageGateway() }
@@ -72,6 +73,7 @@ class PermGrantRootService : RootService() {
                 RestrictedSettingsStage(packageGateway, appOpsGateway, enhancedConfirmationGateway),
                 BatteryWhitelistStage(packageGateway, deviceIdleGateway, appOpsGateway),
             ),
+            selfPackageName = packageName,
         )
     }
 
@@ -115,6 +117,7 @@ class PermGrantRootService : RootService() {
             for (userId in userIds) {
                 val installed = runCatching { packageGateway.getInstalledPackages(userId) }.getOrDefault(emptyList())
                 for (app in installed) {
+                    if (app.packageName == packageName) continue
                     usersByPackage.getOrPut(app.packageName) { LinkedHashSet() }.add(userId)
                     systemFlagByPackage[app.packageName] =
                         (systemFlagByPackage[app.packageName] ?: false) || app.isSystemApp
@@ -134,22 +137,23 @@ class PermGrantRootService : RootService() {
             return PermGrantJson.codec.encodeToString(candidates)
         }
 
-        override fun executeRunJson(configJson: String, callback: IPermGrantProgressCallback?): String {
-            activeCancelled.set(false)
-            val config = PermGrantJson.codec.decodeFromString<RunConfiguration>(configJson)
-            val report = batchEngine.execute(
-                config = config,
-                isCancelled = { activeCancelled.get() },
-                onProgress = { progress ->
-                    callback?.let { listener ->
-                        runCatching {
-                            listener.onProgressJson(PermGrantJson.codec.encodeToString(progress))
+        override fun executeRunJson(configJson: String, callback: IPermGrantProgressCallback?): String =
+            synchronized(executionLock) {
+                activeCancelled.set(false)
+                val config = PermGrantJson.codec.decodeFromString<RunConfiguration>(configJson)
+                val report = batchEngine.execute(
+                    config = config,
+                    isCancelled = { activeCancelled.get() },
+                    onProgress = { progress ->
+                        callback?.let { listener ->
+                            runCatching {
+                                listener.onProgressJson(PermGrantJson.codec.encodeToString(progress))
+                            }
                         }
-                    }
-                },
-            )
-            return PermGrantJson.codec.encodeToString(report)
-        }
+                    },
+                )
+                PermGrantJson.codec.encodeToString(report)
+            }
 
         override fun cancelActiveRun() {
             activeCancelled.set(true)

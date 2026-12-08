@@ -5,14 +5,20 @@ import io.github.permgrant.model.ServiceComponentDescriptor
 import io.github.permgrant.root.binder.common.BinderServiceLookup
 import io.github.permgrant.root.binder.common.ReflectionMethodResolver
 import io.github.permgrant.root.gateway.NotificationGateway
+import java.lang.reflect.Method
 
 /**
- * Adaptive Binder adapter over INotificationManager ("notification") for notifications, listeners, and DND.
+ * Adaptive Binder adapter over INotificationManager ("notification") and Android 17+
+ * IContextualModeManager ("contextual_mode") for notifications, listener services, and DND policy access.
  */
 class BinderNotificationGateway(
     private val notificationService: Any = BinderServiceLookup.requireService(
         serviceName = "notification",
         interfaceClassName = "android.app.INotificationManager",
+    ),
+    private val contextualModeService: Any? = BinderServiceLookup.getServiceOrNull(
+        serviceName = "contextual_mode",
+        interfaceClassName = "android.app.modes.IContextualModeManager",
     ),
 ) : NotificationGateway {
     private val intType = Int::class.javaPrimitiveType!!
@@ -71,31 +77,12 @@ class BinderNotificationGateway(
         boolType,
     )
 
-    private val isPolicyForUserMethod = ReflectionMethodResolver.findMethodOrNull(
-        notificationService.javaClass,
-        "isNotificationPolicyAccessGrantedForPackage",
-        String::class.java,
-    )
-
-    private val getEnabledZenPackagesMethod = ReflectionMethodResolver.findMethodOrNull(
-        notificationService.javaClass,
-        "getEnabledZenPackages",
-    )
-
-    private val setPolicyForUserMethod = ReflectionMethodResolver.findMethodOrNull(
-        notificationService.javaClass,
-        "setNotificationPolicyAccessGrantedForUser",
-        String::class.java,
-        intType,
-        boolType,
-    )
-
-    private val setPolicyLegacyMethod = ReflectionMethodResolver.findMethodOrNull(
-        notificationService.javaClass,
-        "setNotificationPolicyAccessGranted",
-        String::class.java,
-        boolType,
-    )
+    // Android 17 (API 37+) migrated Zen/DND policy APIs to IContextualModeManager ("contextual_mode").
+    // Prefer contextualModeService when present and fall back cleanly to INotificationManager on API 33-36.
+    private val policyBackends: List<PolicyBackend> = buildList {
+        contextualModeService?.let { add(PolicyBackend(it)) }
+        add(PolicyBackend(notificationService))
+    }
 
     /**
      * Checks whether notification posting is enabled for a package instance.
@@ -195,51 +182,119 @@ class BinderNotificationGateway(
     }
 
     /**
-     * Checks whether a package holds Do Not Disturb / Notification Policy access.
+     * Checks whether a package holds Do Not Disturb / Notification Policy access across API 33-37+.
      *
      * @param packageName Target package name (shape: scalar String, units: package name).
      * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
      * @return True when policy access is granted (shape: scalar Boolean, units: flag).
      */
     override fun isNotificationPolicyAccessGranted(packageName: String, userId: Int): Boolean {
-        val zenMethod = getEnabledZenPackagesMethod
-        if (userId == 0 && zenMethod != null) {
-            val zenPackages = runCatching {
-                ReflectionMethodResolver.invokeUnwrapped(zenMethod, notificationService) as? List<*>
-            }.getOrNull()
-            if (zenPackages != null) {
-                return zenPackages.any { it == packageName }
-            }
+        for (backend in policyBackends) {
+            val result = backend.queryPolicyAccessOrNull(packageName, userId)
+            if (result != null) return result
         }
-        val fallbackMethod = isPolicyForUserMethod ?: return false
-        return runCatching {
-            ReflectionMethodResolver.invokeUnwrapped(fallbackMethod, notificationService, packageName) as? Boolean
-        }.getOrNull() ?: false
+        return false
     }
 
     /**
-     * Grants or revokes Do Not Disturb / Notification Policy access for a package and user.
+     * Grants or revokes Do Not Disturb / Notification Policy access for a package and user across API 33-37+.
      *
      * @param packageName Target package name (shape: scalar String, units: package name).
      * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
      * @param granted Desired grant state (shape: scalar Boolean, units: flag).
      */
     override fun setNotificationPolicyAccessGranted(packageName: String, userId: Int, granted: Boolean) {
-        when {
-            setPolicyForUserMethod != null -> ReflectionMethodResolver.invokeUnwrapped(
-                setPolicyForUserMethod,
-                notificationService,
-                packageName,
-                userId,
-                granted,
-            )
-            setPolicyLegacyMethod != null && userId == 0 -> ReflectionMethodResolver.invokeUnwrapped(
-                setPolicyLegacyMethod,
-                notificationService,
-                packageName,
-                granted,
-            )
-            else -> error("No compatible INotificationManager DND policy grant overload available for user $userId")
+        var lastError: Throwable? = null
+        for (backend in policyBackends) {
+            val attempted = runCatching {
+                backend.setPolicyAccess(packageName, userId, granted)
+            }
+            if (attempted.isSuccess) return
+            val err = attempted.exceptionOrNull()
+            lastError = err
+            if (err !is UnsupportedOperationException && !isModesRefactorDisabledError(err)) {
+                throw err ?: IllegalStateException("DND policy grant failed")
+            }
         }
+        throw lastError ?: IllegalStateException(
+            "No compatible DND policy grant overload available for user $userId",
+        )
+    }
+
+    private inner class PolicyBackend(private val service: Any) {
+        private val getEnabledZenPackagesMethod: Method? = ReflectionMethodResolver.findMethodOrNull(
+            service.javaClass,
+            "getEnabledZenPackages",
+        )
+        private val isPolicyForPackageMethod: Method? = ReflectionMethodResolver.findMethodOrNull(
+            service.javaClass,
+            "isNotificationPolicyAccessGrantedForPackage",
+            String::class.java,
+        )
+        private val isPolicyMethod: Method? = ReflectionMethodResolver.findMethodOrNull(
+            service.javaClass,
+            "isNotificationPolicyAccessGranted",
+            String::class.java,
+        )
+        private val setPolicyForUserMethod: Method? = ReflectionMethodResolver.findMethodOrNull(
+            service.javaClass,
+            "setNotificationPolicyAccessGrantedForUser",
+            String::class.java,
+            intType,
+            boolType,
+        )
+        private val setPolicyLegacyMethod: Method? = ReflectionMethodResolver.findMethodOrNull(
+            service.javaClass,
+            "setNotificationPolicyAccessGranted",
+            String::class.java,
+            boolType,
+        )
+
+        fun queryPolicyAccessOrNull(packageName: String, userId: Int): Boolean? {
+            val zenMethod = getEnabledZenPackagesMethod
+            if (userId == 0 && zenMethod != null) {
+                val zenPackages = runCatching {
+                    ReflectionMethodResolver.invokeUnwrapped(zenMethod, service) as? List<*>
+                }.getOrNull()
+                if (zenPackages != null) {
+                    return zenPackages.any { it == packageName }
+                }
+            }
+            val method = isPolicyForPackageMethod ?: isPolicyMethod ?: return null
+            if (userId != 0) {
+                // Single-arg policy queries inspect the calling user (0), so avoid false positives on secondary users.
+                return null
+            }
+            return runCatching {
+                ReflectionMethodResolver.invokeUnwrapped(method, service, packageName) as? Boolean
+            }.getOrNull()
+        }
+
+        fun setPolicyAccess(packageName: String, userId: Int, granted: Boolean) {
+            when {
+                setPolicyForUserMethod != null -> ReflectionMethodResolver.invokeUnwrapped(
+                    setPolicyForUserMethod,
+                    service,
+                    packageName,
+                    userId,
+                    granted,
+                )
+                setPolicyLegacyMethod != null && userId == 0 -> ReflectionMethodResolver.invokeUnwrapped(
+                    setPolicyLegacyMethod,
+                    service,
+                    packageName,
+                    granted,
+                )
+                else -> throw UnsupportedOperationException(
+                    "No compatible DND policy grant overload on ${service.javaClass.name} for user $userId",
+                )
+            }
+        }
+    }
+
+    companion object {
+        private fun isModesRefactorDisabledError(error: Throwable?): Boolean =
+            error is IllegalStateException &&
+                error.message?.contains("refactor_modes_code", ignoreCase = true) == true
     }
 }

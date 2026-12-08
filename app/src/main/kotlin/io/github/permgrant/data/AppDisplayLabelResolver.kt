@@ -25,7 +25,7 @@ class AppDisplayLabelResolver(
             for (pkg in packageNames) {
                 val label = runCatching {
                     val info = packageManager.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0L))
-                    packageManager.getApplicationLabel(info)?.toString()?.takeIf { it.isNotBlank() }
+                    packageManager.getApplicationLabel(info).toString().takeIf { it.isNotBlank() }
                 }.getOrNull()
                 labels[pkg] = label ?: pkg
             }

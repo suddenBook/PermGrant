@@ -23,6 +23,23 @@ class BinderAppOpsGateway(
         String::class.java,
     ) ?: error("IAppOpsService.checkOperation(int, int, String) not found")
 
+    private val checkOperationRaw4Method = ReflectionMethodResolver.findMethodOrNull(
+        appOpsService.javaClass,
+        "checkOperationRaw",
+        Int::class.javaPrimitiveType!!,
+        Int::class.javaPrimitiveType!!,
+        String::class.java,
+        String::class.java,
+    )
+
+    private val checkOperationRaw3Method = ReflectionMethodResolver.findMethodOrNull(
+        appOpsService.javaClass,
+        "checkOperationRaw",
+        Int::class.javaPrimitiveType!!,
+        Int::class.javaPrimitiveType!!,
+        String::class.java,
+    )
+
     private val setModeMethod = ReflectionMethodResolver.findMethodOrNull(
         appOpsService.javaClass,
         "setMode",
@@ -93,6 +110,33 @@ class BinderAppOpsGateway(
             uid,
             packageName,
         ) as Int
+
+    /**
+     * Reads the raw AppOps mode without collapsing MODE_FOREGROUND into MODE_IGNORED for backgrounded UIDs.
+     *
+     * @param opCode Numeric AppOpsManager operation code (shape: scalar Int, units: AppOp code).
+     * @param uid Effective multi-user Linux UID (shape: scalar Int, units: Android UID).
+     * @param packageName Target package name (shape: scalar String, units: package name).
+     * @return Raw AppOps mode constant (shape: scalar Int, units: AppOps mode enum).
+     */
+    override fun checkOperationRaw(opCode: Int, uid: Int, packageName: String): Int = when {
+        checkOperationRaw4Method != null -> ReflectionMethodResolver.invokeUnwrapped(
+            checkOperationRaw4Method,
+            appOpsService,
+            opCode,
+            uid,
+            packageName,
+            null,
+        ) as Int
+        checkOperationRaw3Method != null -> ReflectionMethodResolver.invokeUnwrapped(
+            checkOperationRaw3Method,
+            appOpsService,
+            opCode,
+            uid,
+            packageName,
+        ) as Int
+        else -> checkOperation(opCode, uid, packageName)
+    }
 
     /**
      * Writes the package-level AppOps mode for an operation.
