@@ -17,6 +17,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -32,10 +33,12 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import io.github.permgrant.core.formatBatchRunReportText
 import io.github.permgrant.model.BatchRunReport
+import io.github.permgrant.model.StageId
 import io.github.permgrant.ui.control.ControlScreen
 import io.github.permgrant.ui.exclusions.ExclusionsScreen
 import io.github.permgrant.ui.report.ReportScreen
 import io.github.permgrant.ui.state.PermGrantViewModel
+import io.github.permgrant.ui.state.RootConnectionState
 import kotlinx.coroutines.launch
 
 /**
@@ -59,16 +62,37 @@ fun PermGrantScaffold(
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    LaunchedEffect(uiState.statusBannerMessage) {
-        val message = uiState.statusBannerMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.consumeStatusBannerMessage()
-    }
-
     val switchTab: (PermGrantDestination) -> Unit = { target ->
         if (currentDestination != target) {
-            backStack.clear()
-            backStack.add(target)
+            // Keep Control as the root destination so backStack is never empty and
+            // predictive back from Exclusions/Report pops cleanly to Control.
+            while (backStack.size > 1) {
+                backStack.removeLastOrNull()
+            }
+            if (backStack.isEmpty()) {
+                backStack.add(PermGrantDestination.Control)
+            }
+            if (target != PermGrantDestination.Control) {
+                backStack.add(target)
+            }
+            if (target == PermGrantDestination.Report) {
+                snackbarHostState.currentSnackbarData?.dismiss()
+            }
+        }
+    }
+
+    LaunchedEffect(uiState.statusBannerMessage) {
+        val message = uiState.statusBannerMessage ?: return@LaunchedEffect
+        val offerReportAction = uiState.latestReport != null &&
+            currentDestination != PermGrantDestination.Report
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = if (offerReportAction) "View" else null,
+            withDismissAction = true,
+        )
+        viewModel.consumeStatusBannerMessage()
+        if (result == SnackbarResult.ActionPerformed) {
+            switchTab(PermGrantDestination.Report)
         }
     }
 
@@ -130,11 +154,16 @@ fun PermGrantScaffold(
             }
         },
     ) { innerPadding ->
+        val canRunAudit = uiState.rootState is RootConnectionState.Connected &&
+            !uiState.isRunning &&
+            (uiState.settings.scope.includeThirdParty || uiState.settings.scope.includeSystem) &&
+            StageId.entries.any { uiState.settings.stages.isStageEnabled(it) }
+
         NavDisplay(
             backStack = backStack,
             onBack = {
-                if (currentDestination != PermGrantDestination.Control) {
-                    switchTab(PermGrantDestination.Control)
+                if (backStack.size > 1) {
+                    backStack.removeLastOrNull()
                 }
             },
             modifier = Modifier
@@ -182,6 +211,7 @@ fun PermGrantScaffold(
                     ReportScreen(
                         report = uiState.latestReport,
                         contentPadding = innerPadding,
+                        canRunAudit = canRunAudit,
                         onRunAuditFromEmpty = {
                             switchTab(PermGrantDestination.Control)
                             viewModel.startBatchRun(dryRun = true)

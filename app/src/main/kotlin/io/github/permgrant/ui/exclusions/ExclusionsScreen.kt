@@ -1,6 +1,5 @@
 package io.github.permgrant.ui.exclusions
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -121,9 +120,10 @@ fun ExclusionsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Showing ${uiState.filteredExclusionApps.size} of ${uiState.totalInstalledAppsCount} packages",
+                    text = "Showing ${uiState.filteredExclusionApps.size} of ${uiState.totalInstalledAppsCount} packages · PermGrant auto-protected",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (excludedCount > 0) {
@@ -207,7 +207,6 @@ fun ExclusionsScreen(
                         ExclusionAppRow(
                             item = appItem,
                             onToggle = { onToggleExclusion(appItem.packageName) },
-                            modifier = Modifier.clickable { onToggleExclusion(appItem.packageName) },
                         )
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),

@@ -132,8 +132,8 @@ fun ControlScreen(
 
             if (stageId == StageId.APP_OPS && stages.appOps) {
                 StageToggleRow(
-                    title = "Include safe undeclared AppOps",
-                    supportingText = "Also grant non-declared safe ops (All Files, Usage Data, Overlays, Media, Query Packages)",
+                    title = "Include safe permission-less AppOps",
+                    supportingText = "Also grant non-permission ops (Query Packages, Media Write, Exempt from Suspension) to non-persistent apps",
                     checked = stages.includeUndeclaredAppOps,
                     enabled = controlsEditable,
                     onCheckedChange = onToggleUndeclaredAppOps,
@@ -141,7 +141,7 @@ fun ControlScreen(
                 )
                 StageToggleRow(
                     title = "Include hazardous / system-altering ops",
-                    supportingText = "LEGACY_STORAGE, MOCK_LOCATION, ACTIVATE_VPN, WRITE_SMS, PROJECT_MEDIA, COMPUTER_CONTROL",
+                    supportingText = "LEGACY_STORAGE, NO_ISOLATED_STORAGE, MOCK_LOCATION, ACTIVATE_VPN, WRITE_SMS, PROJECT_MEDIA, COMPUTER_CONTROL (non-persistent apps only)",
                     checked = stages.includeHazardousAppOps,
                     enabled = controlsEditable,
                     cautionBadge = "Opt-in",

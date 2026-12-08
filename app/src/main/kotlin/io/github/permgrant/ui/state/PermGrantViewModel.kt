@@ -10,6 +10,9 @@ import io.github.permgrant.model.PersistedAppSettings
 import io.github.permgrant.model.RunConfiguration
 import io.github.permgrant.model.StageId
 import io.github.permgrant.model.StageToggleConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +26,7 @@ class PermGrantViewModel(
     private val rootSessionRepository: RootSessionRepository,
     private val preferencesRepository: PreferencesRepository,
     private val resolveAppLabels: suspend (List<String>) -> Map<String, String>,
+    private val cleanupScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(PermGrantUiState())
 
@@ -116,6 +120,10 @@ class PermGrantViewModel(
     fun startBatchRun(dryRun: Boolean) {
         val snapshot = _uiState.value
         if (snapshot.isRunning) return
+        if (snapshot.rootState !is RootConnectionState.Connected) return
+        val anyScopeEnabled = snapshot.settings.scope.includeThirdParty || snapshot.settings.scope.includeSystem
+        val anyStageEnabled = StageId.entries.any { snapshot.settings.stages.isStageEnabled(it) }
+        if (!anyScopeEnabled || !anyStageEnabled) return
 
         val config = RunConfiguration(
             scope = snapshot.settings.scope,
@@ -166,11 +174,21 @@ class PermGrantViewModel(
                     }
                 },
                 onFailure = { err ->
+                    val message = err.message ?: "Execution failed."
+                    val lostRoot = err is android.os.DeadObjectException ||
+                        err.cause is android.os.DeadObjectException ||
+                        message.contains("RootService", ignoreCase = true) ||
+                        message.contains("Root access unavailable", ignoreCase = true)
                     _uiState.update {
                         it.copy(
                             isRunning = false,
                             progress = null,
-                            statusBannerMessage = err.message ?: "Execution failed.",
+                            rootState = if (lostRoot) {
+                                RootConnectionState.Unavailable(message)
+                            } else {
+                                it.rootState
+                            },
+                            statusBannerMessage = message,
                         )
                     }
                 },
@@ -322,15 +340,19 @@ class PermGrantViewModel(
     }
 
     override fun onCleared() {
-        viewModelScope.launch { rootSessionRepository.disconnect() }
+        cleanupScope.launch { rootSessionRepository.disconnect() }
     }
 
     private fun observePreferences() {
         viewModelScope.launch {
             preferencesRepository.settingsFlow.collect { persisted: PersistedAppSettings ->
                 _uiState.update { current ->
+                    val runConfigChanged =
+                        current.settings.scope != persisted.scope ||
+                            current.settings.stages != persisted.stages
                     current.copy(
                         settings = persisted,
+                        pendingByStage = if (runConfigChanged) emptyMap() else current.pendingByStage,
                         filteredExclusionApps = computeFilteredExclusionApps(
                             candidates = cachedCandidates,
                             labels = cachedLabels,

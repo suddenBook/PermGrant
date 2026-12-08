@@ -8,11 +8,11 @@
 # AIDL interfaces and Stubs used for UI <-> RootService IPC
 -keep class io.github.permgrant.ipc.** { *; }
 
-# Kotlinx Serialization serializers for IPC DTOs
+# Kotlinx Serialization serializers for IPC DTOs and Navigation 3 NavKey state saving
 -keepattributes *Annotation*, InnerClasses
--keepclassmembers class io.github.permgrant.model.** {
+-keepclassmembers class io.github.permgrant.model.**, io.github.permgrant.ui.navigation.PermGrantDestination** {
     *** Companion;
 }
--keepclasseswithmembers class io.github.permgrant.model.** {
+-keepclasseswithmembers class io.github.permgrant.model.**, io.github.permgrant.ui.navigation.PermGrantDestination** {
     kotlinx.serialization.KSerializer serializer(...);
 }

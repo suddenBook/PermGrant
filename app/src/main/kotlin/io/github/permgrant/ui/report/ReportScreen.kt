@@ -32,6 +32,7 @@ import io.github.permgrant.model.BatchRunReport
  *
  * @param report Latest completed report or null before any run has finished (shape: nullable scalar BatchRunReport, units: report record).
  * @param contentPadding Scaffold inner padding applied as LazyColumn contentPadding (shape: scalar PaddingValues, units: dp).
+ * @param canRunAudit True when root is connected and at least one scope and stage are enabled (shape: scalar Boolean, units: flag).
  * @param onRunAuditFromEmpty Callback starting an Audit directly from the empty state (shape: function () -> Unit, units: UI callback).
  * @param onCopyReport Callback copying formatted report text to clipboard (shape: function (BatchRunReport) -> Unit, units: UI callback).
  * @param onShareReport Callback opening system share sheet with formatted report text (shape: function (BatchRunReport) -> Unit, units: UI callback).
@@ -45,6 +46,7 @@ fun ReportScreen(
     onCopyReport: (BatchRunReport) -> Unit,
     onShareReport: (BatchRunReport) -> Unit,
     modifier: Modifier = Modifier,
+    canRunAudit: Boolean = true,
 ) {
     if (report == null) {
         Box(
@@ -67,7 +69,10 @@ fun ReportScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(onClick = onRunAuditFromEmpty) {
+                Button(
+                    onClick = onRunAuditFromEmpty,
+                    enabled = canRunAudit,
+                ) {
                     Text(text = "Run audit")
                 }
             }
