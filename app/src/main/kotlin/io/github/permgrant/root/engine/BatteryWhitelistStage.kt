@@ -1,6 +1,7 @@
 package io.github.permgrant.root.engine
 
 import io.github.permgrant.core.PermissionFlagConstants
+import io.github.permgrant.core.UidClassifier
 import io.github.permgrant.model.StageExecutionResult
 import io.github.permgrant.model.StageId
 import io.github.permgrant.model.StageUserMetrics
@@ -36,7 +37,8 @@ class BatteryWhitelistStage(
         val powerExemptOp = context.findOpCodeByName("SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS")
         val initialWhitelist = runCatching { deviceIdleGateway.getFullPowerWhitelist() }
             .getOrDefault(emptySet())
-        val alreadyQueuedGlobal = HashSet<String>(initialWhitelist)
+        val confirmedWhitelist = HashSet<String>(initialWhitelist)
+        val dryRunAccountedGlobal = HashSet<String>(initialWhitelist)
         val userResults = ArrayList<StageUserMetrics>(context.userIds.size)
 
         for (userId in context.userIds) {
@@ -45,24 +47,35 @@ class BatteryWhitelistStage(
             var actionable = 0
             var alreadyClean = 0
             var uidConflictsFixed = 0
+            var expectedSkipped = 0
             var failed = 0
             val breakdown = TreeMap<String, Int>()
             val errors = ArrayList<String>()
-            val pendingWhitelistBatch = ArrayList<String>()
+            val pendingWhitelistBatch = LinkedHashSet<String>()
+
+            if (packages.isEmpty()) {
+                onProgress(userId, 1, 1)
+            }
 
             packages.forEachIndexed { index, app ->
                 if (context.isCancelled()) return@forEachIndexed
+                if (!UidClassifier.isAppUid(app.uid)) {
+                    expectedSkipped++
+                    onProgress(userId, index + 1, packages.size)
+                    return@forEachIndexed
+                }
 
-                if (app.packageName in alreadyQueuedGlobal) {
+                if (app.packageName in confirmedWhitelist) {
                     alreadyClean++
-                } else {
-                    alreadyQueuedGlobal.add(app.packageName)
-                    if (dryRun) {
+                } else if (dryRun) {
+                    if (dryRunAccountedGlobal.add(app.packageName)) {
                         actionable++
                         breakdown["DEVICEIDLE_WHITELIST"] = (breakdown["DEVICEIDLE_WHITELIST"] ?: 0) + 1
                     } else {
-                        pendingWhitelistBatch.add(app.packageName)
+                        alreadyClean++
                     }
+                } else {
+                    pendingWhitelistBatch.add(app.packageName)
                 }
 
                 if (powerExemptOp != null) {
@@ -100,17 +113,20 @@ class BatteryWhitelistStage(
             }
 
             if (!dryRun && pendingWhitelistBatch.isNotEmpty() && !context.isCancelled()) {
+                val batchList = pendingWhitelistBatch.toList()
                 runCatching {
-                    deviceIdleGateway.addPowerSaveWhitelistApps(pendingWhitelistBatch)
-                    actionable += pendingWhitelistBatch.size
+                    deviceIdleGateway.addPowerSaveWhitelistApps(batchList)
+                    confirmedWhitelist.addAll(batchList)
+                    actionable += batchList.size
                     breakdown["DEVICEIDLE_WHITELIST"] =
-                        (breakdown["DEVICEIDLE_WHITELIST"] ?: 0) + pendingWhitelistBatch.size
+                        (breakdown["DEVICEIDLE_WHITELIST"] ?: 0) + batchList.size
                 }.onFailure { batchErr ->
                     // Fall back to individual additions so one invalid package never fails the entire batch.
-                    for (pkg in pendingWhitelistBatch) {
+                    for (pkg in batchList) {
                         if (context.isCancelled()) break
                         runCatching {
                             deviceIdleGateway.addPowerSaveWhitelistApp(pkg)
+                            confirmedWhitelist.add(pkg)
                             actionable++
                             breakdown["DEVICEIDLE_WHITELIST"] = (breakdown["DEVICEIDLE_WHITELIST"] ?: 0) + 1
                         }.onFailure { singleErr ->
@@ -130,6 +146,7 @@ class BatteryWhitelistStage(
                     actionableCount = actionable,
                     alreadyCleanCount = alreadyClean,
                     uidConflictsFixedCount = uidConflictsFixed,
+                    expectedSkippedCount = expectedSkipped,
                     failedCount = failed,
                     breakdownByKey = breakdown,
                     errorSamples = errors,

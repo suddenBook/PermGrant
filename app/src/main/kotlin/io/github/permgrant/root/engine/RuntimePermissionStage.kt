@@ -43,6 +43,10 @@ class RuntimePermissionStage(
             var failed = 0
             val errors = ArrayList<String>()
 
+            if (packages.isEmpty()) {
+                onProgress(userId, 1, 1)
+            }
+
             packages.forEachIndexed { index, app ->
                 if (context.isCancelled()) return@forEachIndexed
                 val dangerousPerms = app.requestedPermissions
@@ -59,17 +63,19 @@ class RuntimePermissionStage(
                         permissionGateway.getPermissionFlags(app.packageName, perm, userId)
                     }.getOrDefault(0)
 
+                    val isFixed = (flags and PermissionFlagConstants.FIXED_PERMISSION_FLAGS) != 0
                     val needsGrant = !granted
-                    val hasBlockingFlags = (flags and PermissionFlagConstants.CLEAR_BLOCKING_FLAGS) != 0
+                    val hasClearableBlockingFlags =
+                        !isFixed && (flags and PermissionFlagConstants.CLEAR_BLOCKING_FLAGS) != 0
 
-                    if (!needsGrant && !hasBlockingFlags) {
+                    if (!needsGrant && !hasClearableBlockingFlags) {
                         alreadyClean++
                         continue
                     }
 
                     if (dryRun) {
                         actionable++
-                        if (hasBlockingFlags) flagsCleared++
+                        if (hasClearableBlockingFlags) flagsCleared++
                         continue
                     }
 
@@ -89,7 +95,8 @@ class RuntimePermissionStage(
                     val postFlags = runCatching {
                         permissionGateway.getPermissionFlags(app.packageName, perm, userId)
                     }.getOrDefault(0)
-                    val flagsToClear = postFlags and PermissionFlagConstants.CLEAR_BLOCKING_FLAGS
+                    val postFixed = (postFlags and PermissionFlagConstants.FIXED_PERMISSION_FLAGS) != 0
+                    val flagsToClear = if (postFixed) 0 else (postFlags and PermissionFlagConstants.CLEAR_BLOCKING_FLAGS)
                     if (flagsToClear != 0) {
                         val cleared = runCatching {
                             permissionGateway.updatePermissionFlags(
@@ -156,24 +163,37 @@ class RuntimePermissionStage(
         }.exceptionOrNull()
 
         return try {
-            val addedSystem = permissionGateway.addAllowlistedRestrictedPermission(
-                packageName = packageName,
-                permissionName = permissionName,
-                whitelistFlags = PermissionFlagConstants.FLAG_PERMISSION_WHITELIST_SYSTEM,
-                userId = userId,
-            )
-            if (!addedSystem) {
+            val addedSystem = runCatching {
                 permissionGateway.addAllowlistedRestrictedPermission(
                     packageName = packageName,
                     permissionName = permissionName,
-                    whitelistFlags = PermissionFlagConstants.FLAG_PERMISSION_WHITELIST_INSTALLER,
+                    whitelistFlags = PermissionFlagConstants.FLAG_PERMISSION_WHITELIST_SYSTEM,
                     userId = userId,
+                )
+            }.getOrDefault(false)
+            val addedInstaller = if (!addedSystem) {
+                runCatching {
+                    permissionGateway.addAllowlistedRestrictedPermission(
+                        packageName = packageName,
+                        permissionName = permissionName,
+                        whitelistFlags = PermissionFlagConstants.FLAG_PERMISSION_WHITELIST_INSTALLER,
+                        userId = userId,
+                    )
+                }.getOrDefault(false)
+            } else {
+                false
+            }
+            if (!addedSystem && !addedInstaller && firstError != null) {
+                return GrantAttempt(
+                    succeeded = false,
+                    error = "${firstError.javaClass.simpleName}: ${firstError.message}",
                 )
             }
             permissionGateway.grantRuntimePermission(packageName, permissionName, userId)
             GrantAttempt(succeeded = true, allowlisted = true)
         } catch (retryError: Throwable) {
-            val detail = "${retryError.javaClass.simpleName}: ${retryError.message ?: firstError?.message}"
+            val chosen = if (retryError.message.isNullOrBlank() && firstError != null) firstError else retryError
+            val detail = "${chosen.javaClass.simpleName}: ${chosen.message}"
             GrantAttempt(succeeded = false, error = detail)
         }
     }

@@ -24,6 +24,17 @@ interface AppOpsGateway {
     fun checkOperation(opCode: Int, uid: Int, packageName: String): Int
 
     /**
+     * Checks the raw stored AppOps mode without collapsing MODE_FOREGROUND into MODE_IGNORED for background UIDs.
+     *
+     * @param opCode Numeric AppOp code (shape: scalar Int, units: AppOp code).
+     * @param uid Effective multi-user Linux UID (shape: scalar Int, units: Android UID).
+     * @param packageName Target package name (shape: scalar String, units: package name).
+     * @return Raw stored AppOpsManager.MODE_* constant (shape: scalar Int, units: AppOps mode enum).
+     */
+    fun checkOperationRaw(opCode: Int, uid: Int, packageName: String): Int =
+        checkOperation(opCode, uid, packageName)
+
+    /**
      * Sets the package-level AppOps mode for an operation.
      *
      * @param opCode Numeric AppOp code (shape: scalar Int, units: AppOp code).

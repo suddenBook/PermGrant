@@ -44,6 +44,10 @@ class NotificationStage(
             var failed = 0
             val errors = ArrayList<String>()
 
+            if (packages.isEmpty()) {
+                onProgress(userId, 1, 1)
+            }
+
             packages.forEachIndexed { index, app ->
                 if (context.isCancelled()) return@forEachIndexed
                 val declaresPostNotif = PermissionFlagConstants.PERMISSION_POST_NOTIFICATIONS in app.requestedPermissions
@@ -111,7 +115,12 @@ class NotificationStage(
                                 packageMutated = true
                             }
                             AppOpModeEnforcer.Status.ALREADY_ALLOWED -> if (currentlyEnabled) alreadyClean++
-                            AppOpModeEnforcer.Status.FAILED -> Unit
+                            AppOpModeEnforcer.Status.FAILED -> {
+                                failed++
+                                if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
+                                    errors.add("${app.packageName} | POST_NOTIFICATION -> ${opOutcome.errorMessage}")
+                                }
+                            }
                         }
                     }
                 } else if (!packageMutated && currentlyEnabled) {

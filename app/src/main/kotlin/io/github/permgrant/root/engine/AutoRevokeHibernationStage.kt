@@ -46,14 +46,24 @@ class AutoRevokeHibernationStage(
             val packages = context.packagesByUser[userId].orEmpty()
             var actionable = 0
             var alreadyClean = 0
+            var uidConflictsFixed = 0
             var expectedSkipped = 0
             var failed = 0
             val breakdown = TreeMap<String, Int>()
             val errors = ArrayList<String>()
 
+            if (packages.isEmpty()) {
+                onProgress(userId, 1, 1)
+            }
+
             packages.forEachIndexed { index, app ->
                 if (context.isCancelled()) return@forEachIndexed
-                val isAppUid = UidClassifier.isAppUid(app.uid)
+                if (!UidClassifier.isAppUid(app.uid)) {
+                    // Core OS UIDs (< 10000) are inherently exempt from auto-revoke and hibernation by AOSP design.
+                    expectedSkipped++
+                    onProgress(userId, index + 1, packages.size)
+                    return@forEachIndexed
+                }
 
                 // 1. Auto-revoke exemption (Note: op AUTO_REVOKE_PERMISSIONS_IF_UNUSED is INVERTED -> MODE_IGNORED = exempt)
                 val currentlyExempt = runCatching {
@@ -62,22 +72,6 @@ class AutoRevokeHibernationStage(
 
                 if (currentlyExempt) {
                     alreadyClean++
-                } else if (!isAppUid) {
-                    // Core OS UIDs (< 10000) report isAutoRevokeExempted == false by AOSP design.
-                    val opMode = autoRevokeOp?.let { op ->
-                        runCatching { appOpsGateway.checkOperation(op, app.uid, app.packageName) }.getOrNull()
-                    }
-                    if (opMode == PermissionFlagConstants.MODE_IGNORED || autoRevokeOp == null) {
-                        expectedSkipped++
-                    } else if (dryRun) {
-                        actionable++
-                        breakdown["AUTO_REVOKE_CORE_OP_IGNORE"] = (breakdown["AUTO_REVOKE_CORE_OP_IGNORE"] ?: 0) + 1
-                    } else {
-                        runCatching {
-                            appOpsGateway.setMode(autoRevokeOp, app.uid, app.packageName, PermissionFlagConstants.MODE_IGNORED)
-                        }
-                        expectedSkipped++
-                    }
                 } else if (dryRun) {
                     actionable++
                     breakdown["AUTO_REVOKE_EXEMPT"] = (breakdown["AUTO_REVOKE_EXEMPT"] ?: 0) + 1
@@ -120,6 +114,11 @@ class AutoRevokeHibernationStage(
                             hibernationGateway.setHibernatingForUser(app.packageName, userId, false)
                             actionable++
                             breakdown["UNHIBERNATE_USER"] = (breakdown["UNHIBERNATE_USER"] ?: 0) + 1
+                        }.onFailure { err ->
+                            failed++
+                            if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
+                                errors.add("${app.packageName} (unhibernate user) -> ${err.javaClass.simpleName}: ${err.message}")
+                            }
                         }
                     }
                 }
@@ -136,6 +135,11 @@ class AutoRevokeHibernationStage(
                                 hibernationGateway.setHibernatingGlobally(app.packageName, false)
                                 actionable++
                                 breakdown["UNHIBERNATE_GLOBAL"] = (breakdown["UNHIBERNATE_GLOBAL"] ?: 0) + 1
+                            }.onFailure { err ->
+                                failed++
+                                if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
+                                    errors.add("${app.packageName} (unhibernate global) -> ${err.javaClass.simpleName}: ${err.message}")
+                                }
                             }
                         }
                     }
@@ -151,12 +155,25 @@ class AutoRevokeHibernationStage(
                         dedicatedUid = context.isDedicatedUid(app.uid, packageGateway),
                         dryRun = dryRun,
                     )
-                    if (outcome.status == AppOpModeEnforcer.Status.WOULD_GRANT ||
-                        outcome.status == AppOpModeEnforcer.Status.GRANTED
-                    ) {
-                        actionable++
-                        breakdown["SYSTEM_EXEMPT_FROM_HIBERNATION"] =
-                            (breakdown["SYSTEM_EXEMPT_FROM_HIBERNATION"] ?: 0) + 1
+                    when (outcome.status) {
+                        AppOpModeEnforcer.Status.ALREADY_ALLOWED -> alreadyClean++
+                        AppOpModeEnforcer.Status.WOULD_GRANT -> {
+                            actionable++
+                            breakdown["SYSTEM_EXEMPT_FROM_HIBERNATION"] =
+                                (breakdown["SYSTEM_EXEMPT_FROM_HIBERNATION"] ?: 0) + 1
+                        }
+                        AppOpModeEnforcer.Status.GRANTED -> {
+                            actionable++
+                            if (outcome.uidConflictFixed) uidConflictsFixed++
+                            breakdown["SYSTEM_EXEMPT_FROM_HIBERNATION"] =
+                                (breakdown["SYSTEM_EXEMPT_FROM_HIBERNATION"] ?: 0) + 1
+                        }
+                        AppOpModeEnforcer.Status.FAILED -> {
+                            failed++
+                            if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
+                                errors.add("${app.packageName} | SYSTEM_EXEMPT_FROM_HIBERNATION -> ${outcome.errorMessage}")
+                            }
+                        }
                     }
                 }
 
@@ -169,6 +186,7 @@ class AutoRevokeHibernationStage(
                     packagesEvaluated = packages.size,
                     actionableCount = actionable,
                     alreadyCleanCount = alreadyClean,
+                    uidConflictsFixedCount = uidConflictsFixed,
                     expectedSkippedCount = expectedSkipped,
                     failedCount = failed,
                     breakdownByKey = breakdown,

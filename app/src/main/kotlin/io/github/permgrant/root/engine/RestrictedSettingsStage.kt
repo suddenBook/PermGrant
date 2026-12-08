@@ -1,6 +1,7 @@
 package io.github.permgrant.root.engine
 
 import io.github.permgrant.core.PermissionFlagConstants
+import io.github.permgrant.core.UidClassifier
 import io.github.permgrant.model.StageExecutionResult
 import io.github.permgrant.model.StageId
 import io.github.permgrant.model.StageUserMetrics
@@ -43,15 +44,26 @@ class RestrictedSettingsStage(
             var actionable = 0
             var alreadyClean = 0
             var uidConflictsFixed = 0
+            var expectedSkipped = 0
             var failed = 0
             val breakdown = TreeMap<String, Int>()
             val errors = ArrayList<String>()
 
+            if (packages.isEmpty()) {
+                onProgress(userId, 1, 1)
+            }
+
             packages.forEachIndexed { index, app ->
                 if (context.isCancelled()) return@forEachIndexed
+                if (!UidClassifier.isAppUid(app.uid)) {
+                    expectedSkipped++
+                    onProgress(userId, index + 1, packages.size)
+                    return@forEachIndexed
+                }
 
                 // 1. Android 15+ Enhanced Confirmation Mode (ecm_enhanced_confirmation)
                 var wasEcmRestricted = false
+                var clearErrorDetail: String? = null
                 if (ecmSupported) {
                     wasEcmRestricted = runCatching {
                         enhancedConfirmationGateway.isRestricted(
@@ -69,9 +81,7 @@ class RestrictedSettingsStage(
                             runCatching {
                                 enhancedConfirmationGateway.clearRestriction(app.packageName, userId)
                             }.onFailure { err ->
-                                if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                                    errors.add("${app.packageName} (ECM) -> ${err.javaClass.simpleName}: ${err.message}")
-                                }
+                                clearErrorDetail = "${err.javaClass.simpleName}: ${err.message}"
                             }
                         }
                     }
@@ -119,11 +129,12 @@ class RestrictedSettingsStage(
                             settingIdentifier = PermissionFlagConstants.ECM_PROBE_SETTING_ACCESSIBILITY,
                             userId = userId,
                         )
-                    }.getOrDefault(false)
+                    }.getOrDefault(true)
                     if (stillRestricted) {
                         failed++
                         if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                            errors.add("${app.packageName} remained ECM restricted")
+                            val suffix = clearErrorDetail?.let { " ($it)" }.orEmpty()
+                            errors.add("${app.packageName} remained ECM restricted$suffix")
                         }
                     } else {
                         actionable++
@@ -141,6 +152,7 @@ class RestrictedSettingsStage(
                     actionableCount = actionable,
                     alreadyCleanCount = alreadyClean,
                     uidConflictsFixedCount = uidConflictsFixed,
+                    expectedSkippedCount = expectedSkipped,
                     failedCount = failed,
                     breakdownByKey = breakdown,
                     errorSamples = errors,

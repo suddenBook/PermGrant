@@ -22,6 +22,7 @@ class BatchPermissionEngine(
     private val appOpsPersistenceGateway: AppOpsPersistenceGateway,
     private val stages: List<PermissionStage>,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val selfPackageName: String? = null,
 ) {
     /**
      * Runs either a read-only audit or a full mutating permission grant pass for enabled stages.
@@ -54,7 +55,11 @@ class BatchPermissionEngine(
                 warnings.add("User $userId package query failed: ${err.javaClass.simpleName}: ${err.message}")
                 emptyList()
             }
-            packagesByUser[userId] = filterPackagesByScope(installed, config.scope)
+            packagesByUser[userId] = filterPackagesByScope(
+                packages = installed,
+                scope = config.scope,
+                protectedSelfPackageName = selfPackageName,
+            )
         }
 
         val appOpsCatalog = runCatching {

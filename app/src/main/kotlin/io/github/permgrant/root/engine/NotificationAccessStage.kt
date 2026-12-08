@@ -43,9 +43,11 @@ class NotificationAccessStage(
 
             var actionable = 0
             var alreadyClean = 0
+            var uidConflictsFixed = 0
             var failed = 0
             val breakdown = TreeMap<String, Int>()
             val errors = ArrayList<String>()
+            val processedSensitivePackages = HashSet<String>()
 
             val installedListeners = runCatching {
                 packageGateway.queryNotificationListenerServices(userId)
@@ -84,7 +86,7 @@ class NotificationAccessStage(
                     }
                 }
 
-                if (receiveSensitiveOp != null) {
+                if (receiveSensitiveOp != null && processedSensitivePackages.add(component.packageName)) {
                     val ownerApp = scopedByName[component.packageName]
                     if (ownerApp != null) {
                         val sensitiveOutcome = AppOpModeEnforcer.ensureAllowed(
@@ -95,11 +97,28 @@ class NotificationAccessStage(
                             dedicatedUid = context.isDedicatedUid(ownerApp.uid, packageGateway),
                             dryRun = dryRun,
                         )
-                        if (sensitiveOutcome.status == AppOpModeEnforcer.Status.WOULD_GRANT ||
-                            sensitiveOutcome.status == AppOpModeEnforcer.Status.GRANTED
-                        ) {
-                            breakdown["RECEIVE_SENSITIVE_NOTIFICATIONS"] =
-                                (breakdown["RECEIVE_SENSITIVE_NOTIFICATIONS"] ?: 0) + 1
+                        when (sensitiveOutcome.status) {
+                            AppOpModeEnforcer.Status.ALREADY_ALLOWED -> alreadyClean++
+                            AppOpModeEnforcer.Status.WOULD_GRANT -> {
+                                actionable++
+                                breakdown["RECEIVE_SENSITIVE_NOTIFICATIONS"] =
+                                    (breakdown["RECEIVE_SENSITIVE_NOTIFICATIONS"] ?: 0) + 1
+                            }
+                            AppOpModeEnforcer.Status.GRANTED -> {
+                                actionable++
+                                if (sensitiveOutcome.uidConflictFixed) uidConflictsFixed++
+                                breakdown["RECEIVE_SENSITIVE_NOTIFICATIONS"] =
+                                    (breakdown["RECEIVE_SENSITIVE_NOTIFICATIONS"] ?: 0) + 1
+                            }
+                            AppOpModeEnforcer.Status.FAILED -> {
+                                failed++
+                                if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
+                                    errors.add(
+                                        "${ownerApp.packageName} | RECEIVE_SENSITIVE_NOTIFICATIONS -> " +
+                                            sensitiveOutcome.errorMessage,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -147,6 +166,7 @@ class NotificationAccessStage(
                     packagesEvaluated = packages.size,
                     actionableCount = actionable,
                     alreadyCleanCount = alreadyClean,
+                    uidConflictsFixedCount = uidConflictsFixed,
                     failedCount = failed,
                     breakdownByKey = breakdown,
                     errorSamples = errors,

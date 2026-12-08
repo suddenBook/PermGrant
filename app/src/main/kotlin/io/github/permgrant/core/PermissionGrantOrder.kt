@@ -14,6 +14,7 @@ fun computePermissionGrantOrder(permissionName: String): Int = when (permissionN
     "android.permission.ACCESS_COARSE_LOCATION" -> 1
     "android.permission.ACCESS_FINE_LOCATION" -> 2
     "android.permission.BODY_SENSORS" -> 3
+    "android.permission.ACCESS_MEDIA_LOCATION" -> 60
     "android.permission.ACCESS_BACKGROUND_LOCATION" -> 100
     "android.permission.BODY_SENSORS_BACKGROUND" -> 101
     "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" -> 102

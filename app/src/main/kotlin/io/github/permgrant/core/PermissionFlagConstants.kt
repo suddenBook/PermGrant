@@ -34,6 +34,9 @@ object PermissionFlagConstants {
     /** ApplicationInfo.FLAG_SYSTEM bitmask (units: bitmask). */
     const val FLAG_SYSTEM: Int = 0x1
 
+    /** ApplicationInfo.FLAG_PERSISTENT bitmask identifying critical resident OS processes (units: bitmask). */
+    const val FLAG_PERSISTENT: Int = 0x8
+
     /** Permission flag blocking further runtime prompt retries (units: bitmask). */
     const val FLAG_PERMISSION_USER_FIXED: Int = 0x2
 
@@ -67,6 +70,10 @@ object PermissionFlagConstants {
             FLAG_PERMISSION_ONE_TIME or
             FLAG_PERMISSION_AUTO_REVOKED
 
+    /** Composite bitmask of immutable system or policy permission locks (units: bitmask). */
+    const val FIXED_PERMISSION_FLAGS: Int =
+        FLAG_PERMISSION_SYSTEM_FIXED or FLAG_PERMISSION_POLICY_FIXED
+
     /** PackageManager.FLAG_PERMISSION_WHITELIST_SYSTEM for restricted permissions (units: bitmask). */
     const val FLAG_PERMISSION_WHITELIST_SYSTEM: Int = 0x1
 
@@ -95,9 +102,16 @@ object PermissionFlagConstants {
     const val ACTION_NOTIFICATION_LISTENER_SERVICE: String =
         "android.service.notification.NotificationListenerService"
 
+    /** Required service permission guarding genuine NotificationListenerService components (units: permission name). */
+    const val PERMISSION_BIND_NOTIFICATION_LISTENER_SERVICE: String =
+        "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+
     /** Sentinel setting identifier probed against Enhanced Confirmation Mode (units: ECM setting key). */
     const val ECM_PROBE_SETTING_ACCESSIBILITY: String = "android:bind_accessibility_service"
 
     /** Maximum diagnostic failure lines retained per user per stage (units: messages). */
     const val MAX_ERROR_SAMPLES_PER_USER: Int = 30
+
+    /** Default subprocess timeout protecting root shell fallback helpers from hangs (units: seconds). */
+    const val PROCESS_TIMEOUT_SECONDS: Long = 15L
 }

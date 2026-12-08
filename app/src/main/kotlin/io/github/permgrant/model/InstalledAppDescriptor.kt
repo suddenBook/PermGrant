@@ -11,6 +11,7 @@ import kotlinx.serialization.Serializable
  * @property isSystemApp True when ApplicationInfo.FLAG_SYSTEM is set (shape: scalar Boolean, units: flag).
  * @property targetSdkVersion Manifest targetSdkVersion of the package (shape: scalar Int, units: Android SDK level).
  * @property requestedPermissions Manifest-declared uses-permission strings (shape: [N] Strings, units: Android permission names).
+ * @property isPersistent True when ApplicationInfo.FLAG_PERSISTENT is set (shape: scalar Boolean, units: flag).
  */
 @Serializable
 data class InstalledAppDescriptor(
@@ -20,4 +21,5 @@ data class InstalledAppDescriptor(
     val isSystemApp: Boolean,
     val targetSdkVersion: Int,
     val requestedPermissions: List<String> = emptyList(),
+    val isPersistent: Boolean = false,
 )

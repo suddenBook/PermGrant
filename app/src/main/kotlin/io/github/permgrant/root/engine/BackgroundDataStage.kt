@@ -54,13 +54,22 @@ class BackgroundDataStage(
             val breakdown = TreeMap<String, Int>()
             val errors = ArrayList<String>()
 
+            if (packages.isEmpty()) {
+                onProgress(userId, 1, 1)
+            }
+
             packages.forEachIndexed { index, app ->
                 if (context.isCancelled()) return@forEachIndexed
 
-                // 1. Metered background data allowlist via INetworkPolicyManager (application UIDs only)
+                // Core OS UIDs (< 10000) are inherently unrestricted in network policy and background execution.
                 if (!UidClassifier.isAppUid(app.uid)) {
                     expectedSkipped++
-                } else if (processedNetPolicyUids.add(app.uid)) {
+                    onProgress(userId, index + 1, packages.size)
+                    return@forEachIndexed
+                }
+
+                // 1. Metered background data allowlist via INetworkPolicyManager (application UIDs only)
+                if (processedNetPolicyUids.add(app.uid)) {
                     runCatching {
                         val currentPolicy = networkPolicyGateway.getUidPolicy(app.uid)
                         val desiredPolicy =

@@ -16,7 +16,7 @@ enum class StageId(
     ),
     APP_OPS(
         displayName = "AppOps",
-        summary = "Declared special access (All Files, Usage Data, Overlays) and safe undeclared ops",
+        summary = "Declared special access (All Files, Usage Data, Overlays, Exact Alarms) and permission-less ops",
     ),
     NOTIFICATIONS(
         displayName = "Notifications",

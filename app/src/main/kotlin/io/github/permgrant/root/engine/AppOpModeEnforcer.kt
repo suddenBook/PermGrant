@@ -50,12 +50,12 @@ object AppOpModeEnforcer {
         dryRun: Boolean,
     ): Outcome {
         val currentMode = runCatching {
-            appOpsGateway.checkOperation(opCode, uid, packageName)
+            appOpsGateway.checkOperationRaw(opCode, uid, packageName)
         }.getOrElse { error ->
             return Outcome(
                 status = Status.FAILED,
                 finalMode = -1,
-                errorMessage = "checkOperation failed: ${error.javaClass.simpleName}: ${error.message}",
+                errorMessage = "checkOperationRaw failed: ${error.javaClass.simpleName}: ${error.message}",
             )
         }
 
@@ -68,15 +68,15 @@ object AppOpModeEnforcer {
 
         return try {
             appOpsGateway.setMode(opCode, uid, packageName, PermissionFlagConstants.MODE_ALLOWED)
-            var afterMode = appOpsGateway.checkOperation(opCode, uid, packageName)
+            var afterMode = appOpsGateway.checkOperationRaw(opCode, uid, packageName)
             var uidFixed = false
 
             if (afterMode != PermissionFlagConstants.MODE_ALLOWED && dedicatedUid) {
                 appOpsGateway.setUidMode(opCode, uid, PermissionFlagConstants.MODE_DEFAULT)
-                afterMode = appOpsGateway.checkOperation(opCode, uid, packageName)
+                afterMode = appOpsGateway.checkOperationRaw(opCode, uid, packageName)
                 if (afterMode != PermissionFlagConstants.MODE_ALLOWED) {
                     appOpsGateway.setUidMode(opCode, uid, PermissionFlagConstants.MODE_ALLOWED)
-                    afterMode = appOpsGateway.checkOperation(opCode, uid, packageName)
+                    afterMode = appOpsGateway.checkOperationRaw(opCode, uid, packageName)
                 }
                 if (afterMode == PermissionFlagConstants.MODE_ALLOWED) {
                     uidFixed = true
