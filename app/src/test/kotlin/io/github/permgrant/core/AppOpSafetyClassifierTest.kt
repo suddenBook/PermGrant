@@ -31,11 +31,14 @@ class AppOpSafetyClassifierTest {
     }
 
     @Test
-    fun classifiesStorageMockLocationAndComputerControlAsHazardousOptIn() {
+    fun classifiesStorageMockLocationIdentifiersLoginScreenAndComputerControlAsHazardousOptIn() {
         assertEquals(AppOpSafetyTier.HAZARDOUS_OPT_IN, AppOpSafetyClassifier.classify(byCode.getValue(58), byCode))
         assertEquals(AppOpSafetyTier.HAZARDOUS_OPT_IN, AppOpSafetyClassifier.classify(byCode.getValue(87), byCode))
+        assertEquals(AppOpSafetyTier.HAZARDOUS_OPT_IN, AppOpSafetyClassifier.classify(byCode.getValue(89), byCode))
         assertEquals(AppOpSafetyTier.HAZARDOUS_OPT_IN, AppOpSafetyClassifier.classify(byCode.getValue(99), byCode))
         assertEquals(AppOpSafetyTier.HAZARDOUS_OPT_IN, AppOpSafetyClassifier.classify(byCode.getValue(167), byCode))
+        assertEquals(AppOpSafetyTier.HAZARDOUS_OPT_IN, AppOpSafetyClassifier.classify(byCode.getValue(178), byCode))
+        assertEquals(AppOpSafetyTier.HAZARDOUS_OPT_IN, AppOpSafetyClassifier.classify(byCode.getValue(182), byCode))
     }
 
     @Test
@@ -47,13 +50,61 @@ class AppOpSafetyClassifierTest {
     }
 
     @Test
+    fun restrictsUndeclaredGrantStrictlyToPermissionlessNonStageOwnedOps() {
+        // Permission-backed ops MUST NEVER be eligible for undeclared grant even with hazardous enabled
+        for (code in listOf(23, 24, 43, 92, 178)) {
+            val desc = byCode.getValue(code)
+            val tier = AppOpSafetyClassifier.classify(desc, byCode)
+            assertFalse(
+                "Permission-backed op ${desc.opName} must never enter undeclared pass",
+                AppOpSafetyClassifier.isEligibleForUndeclaredGrant(
+                    descriptor = desc,
+                    tier = tier,
+                    includeUndeclared = true,
+                    includeHazardous = true,
+                ),
+            )
+        }
+        // Safe permission-less op QUERY_ALL_PACKAGES (91) IS eligible when includeUndeclared = true
+        val queryAll = byCode.getValue(91)
+        assertTrue(
+            AppOpSafetyClassifier.isEligibleForUndeclaredGrant(
+                descriptor = queryAll,
+                tier = AppOpSafetyClassifier.classify(queryAll, byCode),
+                includeUndeclared = true,
+                includeHazardous = false,
+            ),
+        )
+        // Stage-4-owned RECEIVE_SENSITIVE_NOTIFICATIONS (148) MUST NOT enter Stage 2 undeclared pass
+        val receiveSensitive = byCode.getValue(148)
+        assertFalse(
+            AppOpSafetyClassifier.isEligibleForUndeclaredGrant(
+                descriptor = receiveSensitive,
+                tier = AppOpSafetyClassifier.classify(receiveSensitive, byCode),
+                includeUndeclared = true,
+                includeHazardous = true,
+            ),
+        )
+    }
+
+    @Test
     fun identifiesDedicatedStageOwnedOpsCorrectly() {
         assertTrue(AppOpSafetyClassifier.isOwnedByDedicatedStage("POST_NOTIFICATION"))
+        assertTrue(AppOpSafetyClassifier.isOwnedByDedicatedStage("RECEIVE_SENSITIVE_NOTIFICATIONS"))
         assertTrue(AppOpSafetyClassifier.isOwnedByDedicatedStage("RUN_IN_BACKGROUND"))
         assertTrue(AppOpSafetyClassifier.isOwnedByDedicatedStage("RUN_ANY_IN_BACKGROUND"))
         assertTrue(AppOpSafetyClassifier.isOwnedByDedicatedStage("ACCESS_RESTRICTED_SETTINGS"))
         assertTrue(AppOpSafetyClassifier.isOwnedByDedicatedStage("SYSTEM_EXEMPT_FROM_HIBERNATION"))
         assertTrue(AppOpSafetyClassifier.isOwnedByDedicatedStage("SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS"))
         assertFalse(AppOpSafetyClassifier.isOwnedByDedicatedStage("MANAGE_EXTERNAL_STORAGE"))
+    }
+
+    @Test
+    fun restrictsLegacyStorageApplicabilityToTargetSdk29AndBelow() {
+        val legacyStorage = byCode.getValue(87)
+        val modernApp = io.github.permgrant.model.InstalledAppDescriptor("com.modern", 0, 10200, false, targetSdkVersion = 36)
+        val legacyApp = io.github.permgrant.model.InstalledAppDescriptor("com.legacy", 0, 10201, false, targetSdkVersion = 29)
+        assertFalse(AppOpSafetyClassifier.isApplicableToPackage(legacyStorage, modernApp))
+        assertTrue(AppOpSafetyClassifier.isApplicableToPackage(legacyStorage, legacyApp))
     }
 }

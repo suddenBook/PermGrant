@@ -2,6 +2,7 @@ package io.github.permgrant.ui
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -138,5 +139,22 @@ class PermGrantUiRobolectricTest {
         composeRule.onNodeWithText("Audit summary (dry run)").assertIsDisplayed()
         composeRule.onNodeWithText("Copy log").performClick()
         assertTrue(copied)
+    }
+
+    @Test
+    fun reportEmptyStateDisablesRunAuditButtonWhenCannotExecute() {
+        composeRule.setContent {
+            PermGrantTheme(dynamicColor = false) {
+                ReportScreen(
+                    report = null,
+                    contentPadding = PaddingValues(0.dp),
+                    canRunAudit = false,
+                    onRunAuditFromEmpty = {},
+                    onCopyReport = {},
+                    onShareReport = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Run audit").assertIsNotEnabled()
     }
 }

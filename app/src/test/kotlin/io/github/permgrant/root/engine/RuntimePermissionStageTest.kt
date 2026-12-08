@@ -73,4 +73,34 @@ class RuntimePermissionStageTest {
                 order.indexOf("${app.packageName}:android.permission.ACCESS_BACKGROUND_LOCATION"),
         )
     }
+
+    @Test
+    fun treatsAlreadyGrantedSystemFixedPermissionAsCleanEvenWithTransientFlags() {
+        val fake = FakeDeviceGateways()
+        val app = InstalledAppDescriptor(
+            packageName = "com.android.system.fixed",
+            userId = 0,
+            uid = 10199,
+            isSystemApp = true,
+            targetSdkVersion = 37,
+            requestedPermissions = listOf("android.permission.CAMERA"),
+        )
+        fake.packagesByUser[0] = mutableListOf(app)
+        fake.grantedPermissions.add(Triple(0, app.packageName, "android.permission.CAMERA"))
+        fake.permissionFlags[Triple(0, app.packageName, "android.permission.CAMERA")] =
+            PermissionFlagConstants.FLAG_PERMISSION_SYSTEM_FIXED or
+                PermissionFlagConstants.FLAG_PERMISSION_REVOKE_WHEN_REQUESTED
+
+        val stage = RuntimePermissionStage(fake, fake)
+        val audit = stage.execute(
+            StageExecutionContext(
+                config = RunConfiguration(dryRun = true),
+                userIds = listOf(0),
+                packagesByUser = mapOf(0 to listOf(app)),
+                appOpsCatalog = fake.appOpsCatalog,
+            ),
+        ) { _, _, _ -> }
+        assertEquals(0, audit.totalActionable())
+        assertEquals(1, audit.totalAlreadyClean())
+    }
 }

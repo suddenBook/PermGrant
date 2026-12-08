@@ -109,4 +109,41 @@ class SystemExemptionStagesTest {
         assertTrue(app.packageName in fake.getFullPowerWhitelist())
         assertEquals(PermissionFlagConstants.MODE_ALLOWED, fake.checkOperation(128, app.uid, app.packageName))
     }
+
+    @Test
+    fun skipsCoreSystemUidsConsistentlyAcrossAuditAndGrantInStages6Through8() {
+        val fake = FakeDeviceGateways()
+        val core = InstalledAppDescriptor("android", 0, 1000, isSystemApp = true, targetSdkVersion = 37, isPersistent = true)
+        fake.packagesByUser[0] = mutableListOf(core)
+
+        val stages = listOf(
+            AutoRevokeHibernationStage(fake, fake, fake, fake),
+            RestrictedSettingsStage(fake, fake, fake),
+            BatteryWhitelistStage(fake, fake, fake),
+        )
+        for (stage in stages) {
+            val audit = stage.execute(
+                StageExecutionContext(
+                    config = RunConfiguration(dryRun = true),
+                    userIds = listOf(0),
+                    packagesByUser = mapOf(0 to listOf(core)),
+                    appOpsCatalog = fake.appOpsCatalog,
+                ),
+            ) { _, _, _ -> }
+            val grant = stage.execute(
+                StageExecutionContext(
+                    config = RunConfiguration(dryRun = false),
+                    userIds = listOf(0),
+                    packagesByUser = mapOf(0 to listOf(core)),
+                    appOpsCatalog = fake.appOpsCatalog,
+                ),
+            ) { _, _, _ -> }
+
+            assertEquals("Stage ${stage.stageId} audit actionable mismatch", 0, audit.totalActionable())
+            assertEquals("Stage ${stage.stageId} grant actionable mismatch", 0, grant.totalActionable())
+            assertEquals(1, audit.perUserMetrics.single().expectedSkippedCount)
+            assertEquals(1, grant.perUserMetrics.single().expectedSkippedCount)
+        }
+        assertFalse("android" in fake.getFullPowerWhitelist())
+    }
 }

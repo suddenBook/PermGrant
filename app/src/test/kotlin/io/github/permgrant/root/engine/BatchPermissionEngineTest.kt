@@ -100,4 +100,39 @@ class BatchPermissionEngineTest {
         assertTrue(report.cancelled)
         assertTrue(report.stageResults.isEmpty())
     }
+
+    @Test
+    fun alwaysProtectsSelfPackageFromMutationAcrossAllStages() {
+        val fake = FakeDeviceGateways()
+        fake.packagesByUser[0] = mutableListOf(
+            InstalledAppDescriptor("io.github.permgrant", 0, 10233, false, 37, listOf("android.permission.CAMERA")),
+            InstalledAppDescriptor("com.example.other", 0, 10234, false, 37, listOf("android.permission.CAMERA")),
+        )
+        val engine = BatchPermissionEngine(
+            userGateway = fake,
+            packageGateway = fake,
+            appOpsGateway = fake,
+            appOpsPersistenceGateway = fake,
+            stages = listOf(
+                RuntimePermissionStage(fake, fake),
+                AppOpsStage(fake, fake),
+            ),
+            selfPackageName = "io.github.permgrant",
+        )
+        val report = engine.execute(
+            config = RunConfiguration(
+                stages = StageToggleConfig(
+                    runtimePermissions = true,
+                    appOps = true,
+                    includeUndeclaredAppOps = true,
+                    includeHazardousAppOps = true,
+                ),
+                dryRun = false,
+            ),
+        )
+        assertEquals(0, report.stageResults.sumOf { it.totalFailed() })
+        assertTrue(Triple(0, "com.example.other", "android.permission.CAMERA") in fake.grantedPermissions)
+        assertFalse(Triple(0, "io.github.permgrant", "android.permission.CAMERA") in fake.grantedPermissions)
+        assertFalse(fake.setModeCalls.any { it.second == "io.github.permgrant" })
+    }
 }

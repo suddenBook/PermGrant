@@ -149,6 +149,16 @@ class FakeDeviceGateways :
     override fun discoverAppOps(): List<AppOpDescriptor> = appOpsCatalog
 
     override fun checkOperation(opCode: Int, uid: Int, packageName: String): Int {
+        val raw = checkOperationRaw(opCode, uid, packageName)
+        // Simulate AOSP checkOperation collapsing MODE_FOREGROUND to MODE_IGNORED for backgrounded UIDs.
+        return if (raw == PermissionFlagConstants.MODE_FOREGROUND) {
+            PermissionFlagConstants.MODE_IGNORED
+        } else {
+            raw
+        }
+    }
+
+    override fun checkOperationRaw(opCode: Int, uid: Int, packageName: String): Int {
         val descriptor = appOpsCatalog.firstOrNull { it.opCode == opCode }
         val canonicalOp = descriptor?.switchOp ?: opCode
         val uidMode = uidOpModes[Pair(canonicalOp, uid)]
@@ -267,6 +277,8 @@ class FakeDeviceGateways :
          * @return Realistic AppOps catalog including inverted, deprecated, switch-aliased, safe, and hazardous ops (shape: [K] AppOpDescriptor, units: op catalog).
          */
         fun defaultRealisticAppOpsCatalog(): List<AppOpDescriptor> = listOf(
+            AppOpDescriptor(0, "COARSE_LOCATION", "android:coarse_location", "android.permission.ACCESS_COARSE_LOCATION", 0, 0),
+            AppOpDescriptor(10, "WIFI_SCAN", "android:wifi_scan", "android.permission.ACCESS_WIFI_STATE", 0, 0),
             AppOpDescriptor(11, "POST_NOTIFICATION", "android:post_notification", "android.permission.POST_NOTIFICATIONS", 0, 11),
             AppOpDescriptor(15, "WRITE_SMS", "android:write_sms", null, 1, 15),
             AppOpDescriptor(22, "WRITE_ICC_SMS", "android:write_icc_sms", null, 0, 15),
@@ -278,6 +290,7 @@ class FakeDeviceGateways :
             AppOpDescriptor(63, "RUN_IN_BACKGROUND", "android:run_in_background", null, 0, 63),
             AppOpDescriptor(70, "RUN_ANY_IN_BACKGROUND", "android:run_any_in_background", null, 0, 70),
             AppOpDescriptor(87, "LEGACY_STORAGE", "android:legacy_storage", null, 3, 87),
+            AppOpDescriptor(89, "READ_DEVICE_IDENTIFIERS", "android:read_device_identifiers", null, 2, 89),
             AppOpDescriptor(91, "QUERY_ALL_PACKAGES", "android:query_all_packages", null, 3, 91),
             AppOpDescriptor(92, "MANAGE_EXTERNAL_STORAGE", "android:manage_external_storage", "android.permission.MANAGE_EXTERNAL_STORAGE", 3, 92),
             AppOpDescriptor(96, "", "", null, 1, -1),
@@ -290,6 +303,8 @@ class FakeDeviceGateways :
             AppOpDescriptor(141, "OP_RESERVED_FOR_TESTING", "android:reserved_for_testing", null, 0, 141),
             AppOpDescriptor(148, "RECEIVE_SENSITIVE_NOTIFICATIONS", "android:receive_sensitive_notifications", null, 1, 148),
             AppOpDescriptor(167, "COMPUTER_CONTROL", "android:computer_control", null, 3, 167),
+            AppOpDescriptor(178, "ACCESS_HID", "android:access_hid", "android.permission.ACCESS_HID", 3, 178),
+            AppOpDescriptor(182, "START_ACTIVITIES_ON_LOGIN_SCREEN", "android:start_activities_on_login_screen", null, 3, 182),
         )
     }
 }

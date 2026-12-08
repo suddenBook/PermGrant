@@ -56,10 +56,11 @@ class CoreUtilitiesTest {
     }
 
     @Test
-    fun filtersPackagesByThirdPartySystemAndExclusionList() {
+    fun filtersPackagesByThirdPartySystemExclusionListAndSelfProtection() {
         val packages = listOf(
             InstalledAppDescriptor("com.third.keep", 0, 10100, isSystemApp = false, targetSdkVersion = 35),
             InstalledAppDescriptor("com.third.skip", 0, 10101, isSystemApp = false, targetSdkVersion = 35),
+            InstalledAppDescriptor("io.github.permgrant", 0, 10102, isSystemApp = false, targetSdkVersion = 37),
             InstalledAppDescriptor("com.sys.keep", 0, 1000, isSystemApp = true, targetSdkVersion = 36),
         )
         val filtered = filterPackagesByScope(
@@ -69,8 +70,37 @@ class CoreUtilitiesTest {
                 includeSystem = false,
                 excludedPackages = setOf("com.third.skip"),
             ),
+            protectedSelfPackageName = "io.github.permgrant",
         )
         assertEquals(listOf("com.third.keep"), filtered.map { it.packageName })
+    }
+
+    @Test
+    fun protectedProcessGuardBlocksCoreAndPersistentProcessesFromUndeclaredOps() {
+        val regularApp = InstalledAppDescriptor("com.example.app", 0, 10200, isSystemApp = false, targetSdkVersion = 36)
+        val networkStack = InstalledAppDescriptor(
+            "com.google.android.networkstack",
+            0,
+            1073,
+            isSystemApp = true,
+            targetSdkVersion = 37,
+            isPersistent = true,
+        )
+        val systemUi = InstalledAppDescriptor(
+            "com.android.systemui",
+            0,
+            10195,
+            isSystemApp = true,
+            targetSdkVersion = 37,
+            isPersistent = true,
+        )
+        assertTrue(ProtectedProcessGuard.canReceiveUndeclaredOrHazardousAppOps(regularApp))
+        assertFalse(ProtectedProcessGuard.canReceiveUndeclaredOrHazardousAppOps(networkStack))
+        assertFalse(ProtectedProcessGuard.canReceiveUndeclaredOrHazardousAppOps(systemUi))
+        assertTrue(ProtectedProcessGuard.isCoreOrPersistent(networkStack))
+        assertTrue(ProtectedProcessGuard.isCoreOrPersistent(systemUi))
+        assertTrue(ProtectedProcessGuard.isSelfPackage("io.github.permgrant", "io.github.permgrant"))
+        assertFalse(ProtectedProcessGuard.isSelfPackage("com.example.app", "io.github.permgrant"))
     }
 
     @Test

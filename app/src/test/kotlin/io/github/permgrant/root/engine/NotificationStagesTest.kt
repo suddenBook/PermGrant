@@ -89,7 +89,8 @@ class NotificationStagesTest {
 
         val result = stage.execute(ctx) { _, _, _ -> }
         val metrics = result.perUserMetrics.single()
-        assertEquals(2, metrics.actionableCount)
+        // Listener + RECEIVE_SENSITIVE_NOTIFICATIONS + DND_POLICY_ACCESS = 3 actionable items
+        assertEquals(3, metrics.actionableCount)
         assertEquals(0, metrics.failedCount)
         assertTrue(listenerComponent in fake.getEnabledNotificationListeners(0))
         assertTrue(fake.isNotificationPolicyAccessGranted(listenerApp.packageName, 0))
