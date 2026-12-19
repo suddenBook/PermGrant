@@ -7,7 +7,7 @@ import io.github.suddenbook.permgrant.model.StageExecutionResult
 import io.github.suddenbook.permgrant.model.StageId
 import io.github.suddenbook.permgrant.model.StageUserMetrics
 import io.github.suddenbook.permgrant.root.binder.BinderUserGateway
-import io.github.suddenbook.permgrant.root.service.RootBackendDetector
+import io.github.suddenbook.permgrant.root.engine.RootBackendDetector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -1,4 +1,4 @@
-package io.github.suddenbook.permgrant.root.service
+package io.github.suddenbook.permgrant.root.engine
 
 import android.os.Process
 import io.github.suddenbook.permgrant.root.binder.common.ProcessCommandRunner
