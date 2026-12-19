@@ -26,6 +26,7 @@ class PermGrantActions(
     val onToggleExclusion: (packageName: String) -> Unit,
     val onClearAllExclusions: () -> Unit,
     val onMessageShown: (messageId: Long) -> Unit,
+    val onAcknowledgeSettingsReset: () -> Unit,
     val onCopyReport: (report: BatchRunReport) -> Unit,
     val onShareReport: (report: BatchRunReport) -> Unit,
 )

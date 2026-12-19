@@ -10,6 +10,7 @@ data class PermGrantUiState(
     val rootState: RootConnectionState = RootConnectionState.Checking,
     val settings: PersistedAppSettings = PersistedAppSettings(),
     val settingsLoaded: Boolean = false,
+    val settingsResetPending: Boolean = false,
     val isRunning: Boolean = false,
     val activeRunDryRun: Boolean = true,
     val latestReport: BatchRunReport? = null,
@@ -23,8 +24,12 @@ data class PermGrantUiState(
 ) {
     /**
      * Whether an audit or grant may start: root is connected, the stored settings are on screen and select
-     * something to do, and no run is under way.
+     * something to do, no run is under way, and the user is not still owed the news that the settings were reset.
      */
     val canExecute: Boolean
-        get() = rootState is RootConnectionState.Connected && settingsLoaded && settings.isRunnable && !isRunning
+        get() = rootState is RootConnectionState.Connected &&
+            settingsLoaded &&
+            !settingsResetPending &&
+            settings.isRunnable &&
+            !isRunning
 }

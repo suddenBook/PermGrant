@@ -42,6 +42,7 @@ fun PermGrantApp(
             onToggleExclusion = viewModel::togglePackageExclusion,
             onClearAllExclusions = viewModel::clearAllExclusions,
             onMessageShown = viewModel::consumeUserMessage,
+            onAcknowledgeSettingsReset = viewModel::acknowledgeSettingsReset,
             onCopyReport = { report -> copyReport(context, report) },
             onShareReport = { report -> shareReport(context, report) },
         )

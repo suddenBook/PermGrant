@@ -28,6 +28,11 @@ class PermGrantUiStateTest {
     }
 
     @Test
+    fun runMayNotStartWhileAResetOfTheSettingsIsUnacknowledged() {
+        assertFalse(ready.copy(settingsResetPending = true).canExecute)
+    }
+
+    @Test
     fun runMayNotStartWhileAnotherOneIsActive() {
         assertFalse(ready.copy(isRunning = true).canExecute)
     }

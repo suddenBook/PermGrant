@@ -476,29 +476,32 @@ class PermGrantViewModelTest {
     }
 
     @Test
-    fun aResetOfTheStoredSettingsIsAnnouncedOnce() = runTest(testDispatcher) {
+    fun aResetOfTheStoredSettingsBlocksRunsUntilItIsAcknowledged() = runTest(testDispatcher) {
         settings.wasReset.value = true
-
         val vm = newViewModel()
         advanceUntilIdle()
 
-        val message = vm.uiState.value.userMessage
-        assertNotNull(message)
-        assertTrue(message!!.text.contains("reset"))
-        assertFalse(settings.wasReset.value)
-
-        vm.consumeUserMessage(message.id)
-        newViewModel()
+        assertTrue(vm.uiState.value.settingsResetPending)
+        assertFalse(vm.uiState.value.canExecute)
+        vm.startBatchRun(dryRun = false)
         advanceUntilIdle()
-        assertNull(vm.uiState.value.userMessage)
+        assertTrue(session.startedRuns.isEmpty())
+
+        vm.acknowledgeSettingsReset()
+        advanceUntilIdle()
+
+        assertFalse(settings.wasReset.value)
+        assertFalse(vm.uiState.value.settingsResetPending)
+        assertTrue(vm.uiState.value.canExecute)
     }
 
     @Test
-    fun noResetAnnouncementWhenTheSettingsWereReadNormally() = runTest(testDispatcher) {
+    fun settingsThatWereReadNormallyBlockNothing() = runTest(testDispatcher) {
         val vm = newViewModel()
         advanceUntilIdle()
 
-        assertNull(vm.uiState.value.userMessage)
+        assertFalse(vm.uiState.value.settingsResetPending)
+        assertTrue(vm.uiState.value.canExecute)
     }
 
     private fun newViewModel(dispatcher: CoroutineDispatcher = testDispatcher): PermGrantViewModel {

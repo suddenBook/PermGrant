@@ -32,6 +32,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.suddenbook.permgrant.model.StageProgressUpdate
 import io.github.suddenbook.permgrant.ui.control.ControlScreen
+import io.github.suddenbook.permgrant.ui.control.SettingsResetDialog
 import io.github.suddenbook.permgrant.ui.exclusions.ExclusionsScreen
 import io.github.suddenbook.permgrant.ui.report.ReportScreen
 import io.github.suddenbook.permgrant.ui.state.PermGrantUiState
@@ -87,6 +88,10 @@ fun PermGrantScaffold(
         if (result == SnackbarResult.ActionPerformed) {
             selectTab(PermGrantTab.Report)
         }
+    }
+
+    if (uiState.settingsResetPending) {
+        SettingsResetDialog(onAcknowledge = actions.onAcknowledgeSettingsReset)
     }
 
     NavigationSuiteScaffold(

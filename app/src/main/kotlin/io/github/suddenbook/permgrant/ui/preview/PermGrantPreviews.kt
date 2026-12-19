@@ -135,6 +135,7 @@ private fun previewActions() = PermGrantActions(
     onToggleExclusion = {},
     onClearAllExclusions = {},
     onMessageShown = {},
+    onAcknowledgeSettingsReset = {},
     onCopyReport = {},
     onShareReport = {},
 )

@@ -64,6 +64,7 @@ class PermGrantScaffoldTest {
     private var uiState by mutableStateOf(connectedUiState())
     private val startedRuns = mutableListOf<Boolean>()
     private val shownMessages = mutableListOf<Long>()
+    private var resetAcknowledgements = 0
     private val actions = PermGrantActions(
         onRetryRoot = {},
         onReloadApps = {},
@@ -79,9 +80,26 @@ class PermGrantScaffoldTest {
         onToggleExclusion = {},
         onClearAllExclusions = {},
         onMessageShown = { id -> shownMessages += id },
+        onAcknowledgeSettingsReset = { resetAcknowledgements++ },
         onCopyReport = {},
         onShareReport = {},
     )
+
+    @Test
+    fun aSettingsResetIsShownUntilTheUserAcknowledgesIt() {
+        uiState = connectedUiState().copy(settingsResetPending = true)
+        composeRule.setContent { Shell() }
+
+        composeRule.onNodeWithText("Settings were reset").assertIsDisplayed()
+        composeRule.onNodeWithText("Grant all").assertIsNotEnabled()
+
+        composeRule.onNodeWithText("I will check them").performClick()
+        assertEquals(1, resetAcknowledgements)
+
+        uiState = connectedUiState()
+        composeRule.onNodeWithText("Settings were reset").assertDoesNotExist()
+        composeRule.onNodeWithText("Grant all").assertIsEnabled()
+    }
 
     @Test
     fun tabKeepsItsScrollPositionWhileAnotherTabIsShown() {

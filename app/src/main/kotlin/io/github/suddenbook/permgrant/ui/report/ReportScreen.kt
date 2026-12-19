@@ -121,7 +121,8 @@ fun ReportScreen(
                     Text(
                         text = "Users ${report.userIds.joinToString(", ")} · " +
                             "${report.totalElapsedMs} ms · $flushNote" +
-                            if (report.cancelled) " · Cancelled" else "",
+                            (if (report.cancelled) " · Cancelled" else "") +
+                            (if (report.aborted) " · Aborted" else ""),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
