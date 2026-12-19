@@ -1,83 +1,62 @@
 # PermGrant
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+PermGrant is a root-only Android app that audits and batch-configures app permissions for every installed app, across every running user profile, in one run. It talks to SystemServer directly over Binder from a uid 0 process instead of forking `pm grant` and `cmd appops` thousands of times, and it reads every change back before counting it.
 
-**PermGrant** (`io.github.suddenbook.permgrant`) is an OEM-agnostic, root-powered Android application (`Android 13–17+`, API `33–37+`) that audits and batch-configures app permissions across every active Android user profile in a single run via direct SystemServer Binder IPC.
+It needs Android 13 or newer (API 33 to 37) and root from a manager that libsu supports, such as Magisk, KernelSU or APatch.
 
-Instead of forking thousands of fragile shell commands (`pm grant`, `cmd appops set`), PermGrant executes inside a privileged `uid=0` `libsu` `RootService` with `AndroidHiddenApiBypass` and cross-version adaptive reflection, then flushes AppOps to disk (`cmd appops write-settings`) so changes survive reboots.
+## What a run does
 
-## Features
+**Audit** is a strict dry run: it only reads, and reports what a grant would change. **Grant all** applies the enabled stages. Both end in a report that says, per user and per stage, what changed, what was already in place, what was skipped on purpose and what failed.
 
-- **Read-only Audit (Dry Run)**: Inspect exact pending counts per stage and per user before modifying anything on your device.
-- **One-Tap Batch Execution**: Configure up to **8 modular, individually toggleable Binder stages** across primary, Work Profile, Private Space, and OEM dual-app user profiles.
-- **Direct SystemServer Binder IPC**: Binds `package`, `permissionmgr`, `appops`, `notification`, `contextual_mode` (Android 17+ Zen/DND), `app_hibernation`, `ecm_enhanced_confirmation` (Android 15+), `netpolicy`, `deviceidle`, and `user` directly from `uid=0`.
-- **Three-Tier AppOps Safety Model & Process Guards**:
-  - **Automatic Process Protection**: PermGrant always skips itself to prevent mid-run self-SIGKILL (`MANAGE_EXTERNAL_STORAGE changed.`), and never applies undeclared or hazardous AppOps to core OS UIDs (`< 10000`, such as `networkstack`, `phone`, `system`) or `FLAG_PERSISTENT` processes.
-  - **Hard-blocked (never set `MODE_ALLOWED`)**: Inverted op `AUTO_REVOKE_PERMISSIONS_IF_UNUSED` (handled as `MODE_IGNORED` in Stage 6), empty/deprecated slots, and framework test slots.
-  - **Declared Special + Safe Permission-less (ON by default)**: Manifest-declared permission-backed special AppOps (All Files Access `MANAGE_EXTERNAL_STORAGE`, Usage Data Access `GET_USAGE_STATS`, Draw Over Apps, Write Settings, Install Unknown Apps, Exact Alarms, Full-Screen Intent, Manage Media, etc. — strictly scoped to declaring packages), stale normal/runtime op resets, dedicated-UID conflict recovery, plus safe permission-less ops (`QUERY_ALL_PACKAGES`, `WRITE_MEDIA_*`, `SYSTEM_EXEMPT_FROM_SUSPENSION`, etc.) for non-persistent app UIDs.
-  - **Hazardous / System-Altering Override (OFF by default, confirmation dialog required)**: Opt-in guardrail for permission-less ops that can affect anti-fraud checks, active VPNs, audio focus, or scoped storage (`LEGACY_STORAGE`, `NO_ISOLATED_STORAGE`, `MOCK_LOCATION`, `ACTIVATE_VPN`, `ACTIVATE_PLATFORM_VPN`, `WRITE_SMS` / switch-alias `WRITE_ICC_SMS`, `TAKE_AUDIO_FOCUS`, `CONTROL_AUDIO*`, `PROJECT_MEDIA`, `READ_DEVICE_IDENTIFIERS`, `COMPUTER_CONTROL`, `START_ACTIVITIES_ON_LOGIN_SCREEN`, `READ_OTP_SMS`, `READ/WRITE_RESTRICTED_MESSAGES`) — scoped strictly to non-persistent app UIDs.
-- **Searchable Per-Package Exclusions**: Skip specific third-party or system packages across all runs (persisted with Jetpack DataStore).
-- **Structured Shareable Reports**: Per-user and per-stage breakdowns with exact counts and diagnostic error samples, ready to copy or share.
-- **Google Material 3 Edge-to-Edge UI**: Jetpack Compose + Navigation 3 with Android 13+ dynamic color support and zero background receivers or services when closed.
+| Stage | Default | What it settles |
+|---|---|---|
+| Runtime permissions | on | Declared dangerous permissions, allowlisting of restricted ones, flags that block a grant |
+| AppOps | on | Special access the manifest declares (all files, usage access, overlays, exact alarms and so on) and permission-less ops |
+| Notifications | on | Notification posting for apps that declare it or target Android 12 and older |
+| Notification and DND access | on | Notification listener services, Do Not Disturb access, sensitive notification access |
+| Background data and execution | on | Unrestricted metered background data and the background run ops |
+| Auto-revoke and hibernation | on | Exemption from "manage app if unused", waking hibernated apps |
+| Restricted settings | on | Enhanced Confirmation Mode restrictions and the restricted-settings op |
+| Battery allowlist | off | Doze allowlist and the power restriction exemption |
 
-## Eight Modular Stages
+The scope of a run is third-party apps, system apps, all running users or only the primary one, minus a searchable list of excluded packages.
 
-| # | Stage | Default | SystemServer Binder Mechanism |
-|---:|---|---|---|
-| 1 | **Runtime permissions** | ON | `IPermissionManager` (`grantRuntimePermission`, restricted allowlisting, blocking-flag cleanup, foreground-before-background ordering) |
-| 2 | **AppOps** | ON | Dynamic `AppOpsManager` op discovery + `IAppOpsService` (`setMode` + dedicated-UID `setUidMode` conflict recovery) |
-| 3 | **Notifications** | ON | `INotificationManager.setNotificationsEnabledForPackage` + `OP_POST_NOTIFICATION` (skips non-declaring SDK 33+ packages cleanly) |
-| 4 | **Notification & DND access** | ON | `INotificationManager.setNotificationListenerAccessGrantedForUser` (installed `NotificationListenerService` components) + DND policy access (`IContextualModeManager` on Android 17+, `INotificationManager` on Android 13–16) + `RECEIVE_SENSITIVE_NOTIFICATIONS` |
-| 5 | **Background data & execution** | ON | `INetworkPolicyManager` (`POLICY_ALLOW_METERED_BACKGROUND`, clearing `POLICY_REJECT_METERED_BACKGROUND` on app UIDs) + `RUN_IN_BACKGROUND` / `RUN_ANY_IN_BACKGROUND` |
-| 6 | **Auto-revoke & hibernation** | ON | `IPermissionManager.setAutoRevokeExempted` + `AUTO_REVOKE_PERMISSIONS_IF_UNUSED = MODE_IGNORED` fallback + `IAppHibernationService` un-hibernation + `SYSTEM_EXEMPT_FROM_HIBERNATION` |
-| 7 | **Restricted settings & ECM** | ON | Android 15+ `IEnhancedConfirmationManager.clearRestriction` + `OP_ACCESS_RESTRICTED_SETTINGS` (graceful API 33–34 fallback) |
-| 8 | **Battery / Doze whitelist** | OFF | `IDeviceIdleController.addPowerSaveWhitelistApps` + `SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS` |
+## Safety model
 
-*(Auto-enabling Accessibility Services is intentionally excluded because enabling arbitrary accessibility services can immediately interfere with touch input.)*
+- PermGrant never changes itself and never changes AppOps of core OS uids (below 10000). Persistent system processes only receive ops their manifest declares.
+- An op is switched on by writing `MODE_ALLOWED` and nothing else. No intermediate mode is written, because the platform kills an app whose storage access is taken away even for a moment.
+- Permissions fixed by the system or by device policy stay as they are. Ops whose mode follows a runtime permission are settled by granting the permission, never through AppOps.
+- Ops that can disturb VPNs, audio focus, scoped storage or anti-fraud checks (`MOCK_LOCATION`, `ACTIVATE_VPN`, `LEGACY_STORAGE`, `PROJECT_MEDIA` and others) stay off until you confirm an explicit opt-in.
+- Accessibility services are never enabled.
+- The app has no network permission, no analytics and no background components. The root process ends when the app goes away.
 
-## Requirements
+## Install
 
-- **Android 13 or higher** (`minSdk = 33`, tested up to Android 17 / API 37).
-- **Root access** managed by **Magisk**, **KernelSU**, **KernelSU-Next**, or **APatch**.
+Download the APK from [Releases](https://github.com/suddenBook/PermGrant/releases), install it, and grant it superuser access in your root manager. Every push to `main` publishes a signed build together with its `SHA256SUMS`.
 
-## Building from Source
+Releases are signed with the certificate whose SHA-256 digest is `e905e01c42c36942af5ccf25afb8a77a334258a67e7cce9434c1c2c36159e32f`; `apksigner verify --print-certs` shows it.
 
-Requires **JDK 21** (targeting JVM 17 bytecode) and an Android SDK with API `37.2` platform installed.
+## Build
+
+You need the Android SDK with platform 37.2. The Gradle wrapper picks a Java 17 runtime by itself.
 
 ```bash
-# Run local unit tests and Robolectric Compose UI tests
-./gradlew testDebugUnitTest
-
-# Run Android Lint
-./gradlew lintDebug
-
-# Build debug and R8-minified release APKs
-./gradlew assembleDebug assembleRelease
-
-# Override versionCode / versionName manually
-./gradlew assembleRelease -Ppermgrant.versionCode=42 -Ppermgrant.versionName=1.2.3
+./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-See [docs/testing.md](docs/testing.md) for the full unit, Robolectric, and live-device testing guide.
+`assembleRelease` signs the APK when `SIGNING_STORE_FILE`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` are set in the environment. `-Ppermgrant.versionCode` and `-Ppermgrant.versionName` set the version; releases use the commit count.
 
-## Automated GitHub Releases
+Debug builds carry a dry-run entry point that audits a device from a root shell without a root manager, which is how the engine is checked on emulators:
 
-Pushing a tag matching `v*` (for example `v1.0.0`) or triggering `.github/workflows/release.yml` manually:
+```bash
+adb push app/build/outputs/apk/debug/app-debug.apk /data/local/tmp/permgrant.apk
+adb shell CLASSPATH=/data/local/tmp/permgrant.apk app_process / io.github.suddenbook.permgrant.debug.DryRunCli
+```
 
-1. Runs `testDebugUnitTest` and `lintDebug`.
-2. Rotates `versionCode` monotonically using `github.run_number` (overridable on manual dispatch).
-3. Signs the release APK automatically if these repository secrets are configured (falling back to an unsigned release APK when unset):
-   - `KEYSTORE_BASE64` — Base64-encoded `.jks` keystore file
-   - `KEYSTORE_PASSWORD` — Keystore password
-   - `KEY_ALIAS` — Signing key alias
-   - `KEY_PASSWORD` — Signing key password
-4. Publishes the APK and `SHA256SUMS.txt` to GitHub Releases.
+## Design
 
-## Architecture Principles
-
-- **Two-process isolation**: The Compose UI process stays completely unprivileged; all root SystemServer Binder calls occur inside `PermGrantRootService` (`uid=0`) behind AIDL IPC.
-- **One File, One Primary Function, One Responsibility**: Every Kotlin file in `app/src/` encapsulates one atomic responsibility, reuses shared primitives in `core/` and `root/binder/common/`, and documents function inputs and outputs with explicit shape and units.
+The UI process is unprivileged. A libsu `RootService` runs as uid 0, makes every SystemServer call and answers through pipes, so no result is limited by the size of a Binder transaction. The connection belongs to the app process, not to a screen, so leaving the screen does not cut a run short.
 
 ## License
 
-PermGrant is free software licensed under the **GNU General Public License v3.0 or later**. See [LICENSE](LICENSE) for full terms.
+GPL-3.0-or-later, see [LICENSE](LICENSE).
