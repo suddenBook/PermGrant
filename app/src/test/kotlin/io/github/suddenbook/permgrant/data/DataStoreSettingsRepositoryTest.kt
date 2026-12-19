@@ -7,6 +7,7 @@ import io.github.suddenbook.permgrant.model.PersistedAppSettings
 import io.github.suddenbook.permgrant.model.StageId
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -14,8 +15,10 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -67,21 +70,36 @@ class DataStoreSettingsRepositoryTest {
     }
 
     @Test
-    fun corruptFileIsReplacedByDefaults() = runTest {
+    fun corruptFileIsReplacedByDefaultsAndTheResetIsReportedUntilAcknowledged() = runTest {
         val file = File(folder.root, "settings.json").apply { writeText("{\"scope\": 7") }
         val repository = repositoryOn(file)
+        assertFalse(repository.wasReset.value)
 
         assertEquals(PersistedAppSettings(), repository.settings.first())
+        assertTrue(repository.wasReset.value)
+
+        repository.acknowledgeReset()
+        assertFalse(repository.wasReset.value)
 
         val stored = repository.update { it.copy(scope = it.scope.copy(includeThirdParty = false)) }
         assertEquals(stored, PersistedAppSettingsSerializer.readFrom(file.inputStream()))
     }
 
     @Test
-    fun unreadableFileReadsAsDefaults() = runTest {
+    fun readableFileIsNotReportedAsReset() = runTest {
+        val repository = repositoryOn(File(folder.root, "settings.json"))
+
+        repository.update { it.copy(scope = it.scope.withExclusionToggled("com.example.kept")) }
+
+        assertEquals(setOf("com.example.kept"), repository.settings.first().scope.excludedPackages)
+        assertFalse(repository.wasReset.value)
+    }
+
+    @Test
+    fun unreadableFileYieldsNothingInsteadOfDefaults() = runTest {
         val repository = repositoryOn(folder.newFolder("not-a-file"))
 
-        assertEquals(PersistedAppSettings(), repository.settings.first())
+        assertNull(withTimeoutOrNull(READ_RETRY_WINDOW_MS) { repository.settings.first() })
     }
 
     @Test
@@ -92,7 +110,7 @@ class DataStoreSettingsRepositoryTest {
         val seen = mutableListOf<PersistedAppSettings>()
         backgroundScope.launch { repository.settings.collect { seen += it } }
         runCurrent()
-        assertEquals(listOf(PersistedAppSettings()), seen)
+        assertTrue(seen.isEmpty())
 
         // The directory that stood in the way goes, and a readable file takes its place.
         assertTrue(file.delete())
@@ -100,17 +118,24 @@ class DataStoreSettingsRepositoryTest {
         advanceTimeBy(READ_RETRY_WINDOW_MS)
         runCurrent()
 
-        assertEquals(stored, seen.last())
+        assertEquals(listOf(stored), seen)
     }
 
-    private fun TestScope.repositoryOn(file: File) = DataStoreSettingsRepository(
-        DataStoreFactory.create(
-            serializer = PersistedAppSettingsSerializer,
-            corruptionHandler = ReplaceFileCorruptionHandler { PersistedAppSettingsSerializer.defaultValue },
-            scope = backgroundScope,
-            produceFile = { file },
-        ),
-    )
+    private fun TestScope.repositoryOn(file: File): DataStoreSettingsRepository {
+        val resetFlag = MutableStateFlow(false)
+        return DataStoreSettingsRepository(
+            dataStore = DataStoreFactory.create(
+                serializer = PersistedAppSettingsSerializer,
+                corruptionHandler = ReplaceFileCorruptionHandler {
+                    resetFlag.value = true
+                    PersistedAppSettingsSerializer.defaultValue
+                },
+                scope = backgroundScope,
+                produceFile = { file },
+            ),
+            resetFlag = resetFlag,
+        )
+    }
 
     private companion object {
         /** Comfortably longer than the pause the repository takes before it reads again. */

@@ -459,6 +459,32 @@ class PermGrantViewModelTest {
         assertEquals(2, session.calls.count { it == "loadExclusionCandidates" })
     }
 
+    @Test
+    fun aResetOfTheStoredSettingsIsAnnouncedOnce() = runTest(testDispatcher) {
+        settings.wasReset.value = true
+
+        val vm = newViewModel()
+        advanceUntilIdle()
+
+        val message = vm.uiState.value.userMessage
+        assertNotNull(message)
+        assertTrue(message!!.text.contains("reset"))
+        assertFalse(settings.wasReset.value)
+
+        vm.consumeUserMessage(message.id)
+        newViewModel()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.userMessage)
+    }
+
+    @Test
+    fun noResetAnnouncementWhenTheSettingsWereReadNormally() = runTest(testDispatcher) {
+        val vm = newViewModel()
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.userMessage)
+    }
+
     private fun newViewModel(dispatcher: CoroutineDispatcher = testDispatcher): PermGrantViewModel {
         Dispatchers.setMain(dispatcher)
         return PermGrantViewModel(

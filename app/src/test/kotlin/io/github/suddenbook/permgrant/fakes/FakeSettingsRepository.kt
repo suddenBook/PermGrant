@@ -25,6 +25,12 @@ class FakeSettingsRepository(
     /** When set, every update fails the way a broken disk would. */
     var updateFailure: IOException? = null
 
+    override val wasReset = MutableStateFlow(false)
+
+    override fun acknowledgeReset() {
+        wasReset.value = false
+    }
+
     override val settings: Flow<PersistedAppSettings> =
         combineTransform(stored, emissionsHeld) { value, held -> if (!held) emit(value) }
 

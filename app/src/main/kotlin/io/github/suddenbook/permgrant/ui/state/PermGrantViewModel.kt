@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -115,6 +116,11 @@ class PermGrantViewModel(
             session.connection.collect { connection ->
                 if (connection is RootConnectionState.Connected && catalog.value.isEmpty) loadExclusionCandidates()
             }
+        }
+        viewModelScope.launch {
+            settingsRepository.wasReset.first { it }
+            settingsRepository.acknowledgeReset()
+            showMessage(SETTINGS_RESET)
         }
         viewModelScope.launch {
             // Audit badges describe the settings they were counted under, so any later change makes them stale.
@@ -309,6 +315,11 @@ class PermGrantViewModel(
 
     private fun describe(what: String, error: IOException): String =
         error.message?.let { "$what: $it" } ?: "$what."
+
+    private companion object {
+        const val SETTINGS_RESET =
+            "Saved settings could not be read and were reset, including exclusions. Review them before running."
+    }
 
     /** The part of the UI state that only this ViewModel knows. */
     private data class LocalState(
