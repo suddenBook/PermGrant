@@ -22,7 +22,6 @@ import io.github.suddenbook.permgrant.root.binder.ShellAppOpsPersistenceGateway
  * Wires the SystemServer gateways and the batch engine for one root process.
  *
  * It needs no Context, so the root service and a bare app_process entry point can both drive it.
- * The gateways hold Binder proxies, so a graph whose run was aborted by a dead SystemServer must be replaced.
  */
 class RootEngineGraph(
     private val selfPackageName: String,
@@ -73,15 +72,17 @@ class RootEngineGraph(
         )
     }
 
-    /** Lists every installed package once, with the users that have it, for the exclusions picker. */
+    /**
+     * Lists every installed package once, with the users that have it, for the exclusions picker. A package query
+     * that fails is thrown to the caller: a silently shorter list would hide apps the user wants to exclude.
+     */
     fun listExclusionCandidates(): List<ExclusionAppCandidate> {
         val userIds = runCatching { userGateway.getActiveUserIds() }.getOrDefault(listOf(0))
         val usersByPackage = LinkedHashMap<String, MutableSet<Int>>()
         val systemFlagByPackage = HashMap<String, Boolean>()
 
         for (userId in userIds) {
-            val installed = runCatching { packageGateway.getInstalledPackages(userId) }.getOrDefault(emptyList())
-            for (app in installed) {
+            for (app in packageGateway.getInstalledPackages(userId)) {
                 if (app.packageName == selfPackageName) continue
                 usersByPackage.getOrPut(app.packageName) { LinkedHashSet() }.add(userId)
                 systemFlagByPackage[app.packageName] =

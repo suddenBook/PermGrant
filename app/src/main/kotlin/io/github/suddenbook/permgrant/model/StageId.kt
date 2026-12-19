@@ -20,7 +20,7 @@ enum class StageId(
     ),
     NOTIFICATIONS(
         displayName = "Notifications",
-        summary = "App notification channel toggle and POST_NOTIFICATION op",
+        summary = "Enable notifications for apps that declare them or target Android 12 and older",
     ),
     NOTIFICATION_ACCESS(
         displayName = "Notification & DND access",

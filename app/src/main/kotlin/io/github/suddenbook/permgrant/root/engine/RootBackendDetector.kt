@@ -39,7 +39,8 @@ object RootBackendDetector {
         val suBinary = findSuBinary() ?: return ""
         return try {
             val result = ProcessCommandRunner.run(suBinary, "-v", timeoutSeconds = SU_TIMEOUT_SECONDS)
-            if (result.timedOut) "" else result.output.trim()
+            // A su without a version option answers with an error text, which is no version.
+            if (result.timedOut || result.exitCode != 0) "" else result.output.trim()
         } catch (_: Exception) {
             ""
         }
