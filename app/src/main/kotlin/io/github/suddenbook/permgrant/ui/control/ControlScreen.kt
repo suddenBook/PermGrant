@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.model.StageId
 import io.github.suddenbook.permgrant.ui.state.PermGrantUiState
-import io.github.suddenbook.permgrant.ui.state.RootConnectionState
 
 /** Primary Control tab hosting root status, Grant All / Audit CTAs, scope chips, and 8 stage toggles. */
 @Composable
@@ -36,9 +35,6 @@ fun ControlScreen(
     modifier: Modifier = Modifier,
 ) {
     val stages = uiState.settings.stages
-    val anyStageEnabled = StageId.entries.any { stages.isStageEnabled(it) }
-    val anyScopeEnabled = uiState.settings.scope.includeThirdParty || uiState.settings.scope.includeSystem
-    val canExecute = uiState.rootState is RootConnectionState.Connected && anyStageEnabled && anyScopeEnabled
     val controlsEditable = !uiState.isRunning
 
     if (uiState.showHazardousOpsDialog) {
@@ -67,7 +63,7 @@ fun ControlScreen(
 
         item(key = "action_bar", contentType = "actions") {
             ActionBarSection(
-                canExecute = canExecute,
+                canExecute = uiState.canExecute,
                 isRunning = uiState.isRunning,
                 activeRunDryRun = uiState.activeRunDryRun,
                 progress = uiState.progress,

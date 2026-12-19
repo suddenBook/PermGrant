@@ -2,14 +2,13 @@ package io.github.suddenbook.permgrant.ui.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.suddenbook.permgrant.data.PreferencesRepository
 import io.github.suddenbook.permgrant.data.RootSessionRepository
+import io.github.suddenbook.permgrant.data.SettingsRepository
 import io.github.suddenbook.permgrant.model.ExclusionAppCandidate
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
 import io.github.suddenbook.permgrant.model.PersistedAppSettings
 import io.github.suddenbook.permgrant.model.RunConfiguration
 import io.github.suddenbook.permgrant.model.StageId
-import io.github.suddenbook.permgrant.model.StageToggleConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,13 +17,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /**
- * Shared ViewModel coordinating persisted preferences, RootService lifecycle, batch runs, and exclusions.
+ * Shared ViewModel coordinating persisted settings, RootService lifecycle, batch runs, and exclusions.
  */
 class PermGrantViewModel(
     private val rootSessionRepository: RootSessionRepository,
-    private val preferencesRepository: PreferencesRepository,
+    private val settingsRepository: SettingsRepository,
     private val resolveAppLabels: suspend (List<String>) -> Map<String, String>,
     private val cleanupScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel() {
@@ -37,7 +37,7 @@ class PermGrantViewModel(
     private var cachedLabels: Map<String, String> = emptyMap()
 
     init {
-        observePreferences()
+        observeSettings()
         refreshRootEnvironment()
     }
 
@@ -115,11 +115,7 @@ class PermGrantViewModel(
     /** Starts either a read-only audit (dry run) or a mutating batch permission grant execution. */
     fun startBatchRun(dryRun: Boolean) {
         val snapshot = _uiState.value
-        if (snapshot.isRunning) return
-        if (snapshot.rootState !is RootConnectionState.Connected) return
-        val anyScopeEnabled = snapshot.settings.scope.includeThirdParty || snapshot.settings.scope.includeSystem
-        val anyStageEnabled = StageId.entries.any { snapshot.settings.stages.isStageEnabled(it) }
-        if (!anyScopeEnabled || !anyStageEnabled) return
+        if (!snapshot.canExecute) return
 
         val config = RunConfiguration(
             scope = snapshot.settings.scope,
@@ -201,32 +197,19 @@ class PermGrantViewModel(
         }
     }
 
-    /** Updates the persisted scope configuration (third-party, system, all running users). */
+    /** Changes the stored scope (third-party, system, all running users); the transform sees the stored value. */
     fun updateScope(transform: (GrantScopeConfig) -> GrantScopeConfig) {
-        val next = transform(_uiState.value.settings.scope)
-        viewModelScope.launch { preferencesRepository.updateScope(next) }
+        changeSettings { it.copy(scope = transform(it.scope)) }
     }
 
-    /** Updates a stage toggle switch, gating hazardous AppOps behind an explicit warning dialog. */
+    /** Switches one stage on or off. */
     fun setStageEnabled(stageId: StageId, enabled: Boolean) {
-        val current = _uiState.value.settings.stages
-        val updated = when (stageId) {
-            StageId.RUNTIME_PERMISSIONS -> current.copy(runtimePermissions = enabled)
-            StageId.APP_OPS -> current.copy(appOps = enabled)
-            StageId.NOTIFICATIONS -> current.copy(notifications = enabled)
-            StageId.NOTIFICATION_ACCESS -> current.copy(notificationAccess = enabled)
-            StageId.BACKGROUND_DATA -> current.copy(backgroundData = enabled)
-            StageId.AUTO_REVOKE_HIBERNATION -> current.copy(autoRevokeHibernation = enabled)
-            StageId.RESTRICTED_SETTINGS -> current.copy(restrictedSettings = enabled)
-            StageId.BATTERY_WHITELIST -> current.copy(batteryWhitelist = enabled)
-        }
-        viewModelScope.launch { preferencesRepository.updateStages(updated) }
+        changeSettings { it.copy(stages = it.stages.withStage(stageId, enabled)) }
     }
 
     /** Toggles whether Stage 2 grants safe non-declared AppOps in addition to declared ones. */
     fun setIncludeUndeclaredAppOps(enabled: Boolean) {
-        val updated = _uiState.value.settings.stages.copy(includeUndeclaredAppOps = enabled)
-        viewModelScope.launch { preferencesRepository.updateStages(updated) }
+        changeSettings { it.copy(stages = it.stages.copy(includeUndeclaredAppOps = enabled)) }
     }
 
     /** Requests enabling or disabling the hazardous AppOps override; enabling opens the confirmation dialog first. */
@@ -234,8 +217,7 @@ class PermGrantViewModel(
         if (enabled) {
             _uiState.update { it.copy(showHazardousOpsDialog = true) }
         } else {
-            val updated = _uiState.value.settings.stages.copy(includeHazardousAppOps = false)
-            viewModelScope.launch { preferencesRepository.updateStages(updated) }
+            setIncludeHazardousAppOps(false)
         }
     }
 
@@ -244,8 +226,7 @@ class PermGrantViewModel(
      */
     fun confirmHazardousAppOpsEnabled() {
         _uiState.update { it.copy(showHazardousOpsDialog = false) }
-        val updated = _uiState.value.settings.stages.copy(includeHazardousAppOps = true)
-        viewModelScope.launch { preferencesRepository.updateStages(updated) }
+        setIncludeHazardousAppOps(true)
     }
 
     /**
@@ -289,14 +270,14 @@ class PermGrantViewModel(
 
     /** Adds or removes a package from the persisted exclusion list. */
     fun togglePackageExclusion(packageName: String) {
-        viewModelScope.launch { preferencesRepository.togglePackageExclusion(packageName) }
+        changeSettings { it.copy(scope = it.scope.withExclusionToggled(packageName)) }
     }
 
     /**
      * Clears every saved package exclusion.
      */
     fun clearAllExclusions() {
-        viewModelScope.launch { preferencesRepository.clearExclusions() }
+        changeSettings { it.copy(scope = it.scope.copy(excludedPackages = emptySet())) }
     }
 
     /**
@@ -310,15 +291,37 @@ class PermGrantViewModel(
         cleanupScope.launch { rootSessionRepository.disconnect() }
     }
 
-    private fun observePreferences() {
+    private fun setIncludeHazardousAppOps(enabled: Boolean) {
+        changeSettings { it.copy(stages = it.stages.copy(includeHazardousAppOps = enabled)) }
+    }
+
+    /**
+     * Sends one change to the settings store.
+     *
+     * The store applies the transform to the value it holds, so changes issued in quick succession build on each
+     * other instead of on the copy the screen happened to show.
+     */
+    private fun changeSettings(transform: (PersistedAppSettings) -> PersistedAppSettings) {
         viewModelScope.launch {
-            preferencesRepository.settingsFlow.collect { persisted: PersistedAppSettings ->
+            try {
+                settingsRepository.update(transform)
+            } catch (error: IOException) {
+                val detail = error.message?.let { ": $it" }.orEmpty()
+                _uiState.update { it.copy(statusBannerMessage = "Could not save settings$detail") }
+            }
+        }
+    }
+
+    private fun observeSettings() {
+        viewModelScope.launch {
+            settingsRepository.settings.collect { persisted: PersistedAppSettings ->
                 _uiState.update { current ->
                     val runConfigChanged =
                         current.settings.scope != persisted.scope ||
                             current.settings.stages != persisted.stages
                     current.copy(
                         settings = persisted,
+                        settingsLoaded = true,
                         pendingByStage = if (runConfigChanged) emptyMap() else current.pendingByStage,
                         filteredExclusionApps = computeFilteredExclusionApps(
                             candidates = cachedCandidates,

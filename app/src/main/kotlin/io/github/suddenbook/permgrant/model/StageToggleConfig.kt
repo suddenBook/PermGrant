@@ -16,6 +16,10 @@ data class StageToggleConfig(
     val restrictedSettings: Boolean = true,
     val batteryWhitelist: Boolean = false,
 ) {
+    /** True when at least one stage is switched on. */
+    val anyStageEnabled: Boolean
+        get() = StageId.entries.any(::isStageEnabled)
+
     /** Checks whether the given stage is enabled in this toggle configuration. */
     fun isStageEnabled(stageId: StageId): Boolean = when (stageId) {
         StageId.RUNTIME_PERMISSIONS -> runtimePermissions
@@ -26,5 +30,17 @@ data class StageToggleConfig(
         StageId.AUTO_REVOKE_HIBERNATION -> autoRevokeHibernation
         StageId.RESTRICTED_SETTINGS -> restrictedSettings
         StageId.BATTERY_WHITELIST -> batteryWhitelist
+    }
+
+    /** Returns a copy with the given stage switched on or off. */
+    fun withStage(stageId: StageId, enabled: Boolean): StageToggleConfig = when (stageId) {
+        StageId.RUNTIME_PERMISSIONS -> copy(runtimePermissions = enabled)
+        StageId.APP_OPS -> copy(appOps = enabled)
+        StageId.NOTIFICATIONS -> copy(notifications = enabled)
+        StageId.NOTIFICATION_ACCESS -> copy(notificationAccess = enabled)
+        StageId.BACKGROUND_DATA -> copy(backgroundData = enabled)
+        StageId.AUTO_REVOKE_HIBERNATION -> copy(autoRevokeHibernation = enabled)
+        StageId.RESTRICTED_SETTINGS -> copy(restrictedSettings = enabled)
+        StageId.BATTERY_WHITELIST -> copy(batteryWhitelist = enabled)
     }
 }

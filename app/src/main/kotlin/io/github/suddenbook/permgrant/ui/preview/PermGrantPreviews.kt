@@ -134,6 +134,7 @@ private fun previewConnectedUiState(): PermGrantUiState = PermGrantUiState(
             ecmSupported = true,
         ),
     ),
+    settingsLoaded = true,
     pendingByStage = mapOf(
         StageId.RUNTIME_PERMISSIONS to 14,
         StageId.APP_OPS to 23,

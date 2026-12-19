@@ -5,8 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.suddenbook.permgrant.ui.navigation.PermGrantScaffold
 import io.github.suddenbook.permgrant.ui.state.PermGrantViewModel
 import io.github.suddenbook.permgrant.ui.state.PermGrantViewModelFactory
@@ -27,8 +25,7 @@ class MainActivity : ComponentActivity() {
         window.isNavigationBarContrastEnforced = false
 
         setContent {
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            PermGrantTheme(dynamicColor = uiState.settings.useDynamicColor) {
+            PermGrantTheme {
                 PermGrantScaffold(viewModel = viewModel)
             }
         }

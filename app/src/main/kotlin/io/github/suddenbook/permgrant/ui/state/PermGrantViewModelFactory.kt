@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import io.github.suddenbook.permgrant.data.AppDisplayLabelResolver
-import io.github.suddenbook.permgrant.data.DataStorePreferencesRepository
+import io.github.suddenbook.permgrant.data.DataStoreSettingsRepository
 import io.github.suddenbook.permgrant.data.LibsuRootSessionRepository
 
 /**
@@ -24,7 +24,7 @@ class PermGrantViewModelFactory(
         val labelResolver = AppDisplayLabelResolver(appContext)
         return PermGrantViewModel(
             rootSessionRepository = LibsuRootSessionRepository(appContext),
-            preferencesRepository = DataStorePreferencesRepository(appContext),
+            settingsRepository = DataStoreSettingsRepository(appContext),
             resolveAppLabels = labelResolver::resolveLabels,
         ) as T
     }

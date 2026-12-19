@@ -33,12 +33,10 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import io.github.suddenbook.permgrant.core.formatBatchRunReportText
 import io.github.suddenbook.permgrant.model.BatchRunReport
-import io.github.suddenbook.permgrant.model.StageId
 import io.github.suddenbook.permgrant.ui.control.ControlScreen
 import io.github.suddenbook.permgrant.ui.exclusions.ExclusionsScreen
 import io.github.suddenbook.permgrant.ui.report.ReportScreen
 import io.github.suddenbook.permgrant.ui.state.PermGrantViewModel
-import io.github.suddenbook.permgrant.ui.state.RootConnectionState
 import kotlinx.coroutines.launch
 
 /** Top-level Material 3 edge-to-edge Scaffold hosting Navigation 3 routing across all three tabs. */
@@ -149,11 +147,6 @@ fun PermGrantScaffold(
             }
         },
     ) { innerPadding ->
-        val canRunAudit = uiState.rootState is RootConnectionState.Connected &&
-            !uiState.isRunning &&
-            (uiState.settings.scope.includeThirdParty || uiState.settings.scope.includeSystem) &&
-            StageId.entries.any { uiState.settings.stages.isStageEnabled(it) }
-
         NavDisplay(
             backStack = backStack,
             onBack = {
@@ -206,7 +199,7 @@ fun PermGrantScaffold(
                     ReportScreen(
                         report = uiState.latestReport,
                         contentPadding = innerPadding,
-                        canRunAudit = canRunAudit,
+                        canRunAudit = uiState.canExecute,
                         onRunAuditFromEmpty = {
                             switchTab(PermGrantDestination.Control)
                             viewModel.startBatchRun(dryRun = true)

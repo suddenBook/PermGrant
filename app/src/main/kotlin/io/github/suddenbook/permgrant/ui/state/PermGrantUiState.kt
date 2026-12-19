@@ -9,6 +9,7 @@ import io.github.suddenbook.permgrant.model.StageProgressUpdate
 data class PermGrantUiState(
     val rootState: RootConnectionState = RootConnectionState.Checking,
     val settings: PersistedAppSettings = PersistedAppSettings(),
+    val settingsLoaded: Boolean = false,
     val isRunning: Boolean = false,
     val activeRunDryRun: Boolean = true,
     val progress: StageProgressUpdate? = null,
@@ -21,4 +22,11 @@ data class PermGrantUiState(
     val filteredExclusionApps: List<ExclusionAppItem> = emptyList(),
     val totalInstalledAppsCount: Int = 0,
     val statusBannerMessage: String? = null,
-)
+) {
+    /**
+     * Whether an audit or grant may start: root is connected, the stored settings are on screen and select
+     * something to do, and no run is under way.
+     */
+    val canExecute: Boolean
+        get() = rootState is RootConnectionState.Connected && settingsLoaded && settings.isRunnable && !isRunning
+}
