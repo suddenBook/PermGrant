@@ -1,6 +1,8 @@
 package io.github.suddenbook.permgrant.root.binder
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -72,6 +74,44 @@ class BinderPermissionGatewayTest {
         fun addAllowlistedRestrictedPermission(pkg: String, perm: String, flags: Int, userId: Int): Boolean = true
         fun isAutoRevokeExempted(pkg: String, userId: Int): Boolean = true
         fun setAutoRevokeExempted(pkg: String, exempt: Boolean, userId: Int): Boolean = true
+    }
+
+    @Suppress("unused")
+    private class SyntheticFlakyPermissionManager {
+        var lookups = 0
+        var failing = true
+
+        fun getPermissionInfo(perm: String, opPkg: String, flags: Int): Any? {
+            lookups++
+            if (failing) throw IllegalStateException("permission service is busy")
+            return null
+        }
+        fun grantRuntimePermission(pkg: String, perm: String, userId: Int) = Unit
+        fun getPermissionFlags(pkg: String, perm: String, userId: Int): Int = 0
+        fun updatePermissionFlags(pkg: String, perm: String, mask: Int, values: Int, check: Boolean, userId: Int) = Unit
+        fun addAllowlistedRestrictedPermission(pkg: String, perm: String, flags: Int, userId: Int): Boolean = true
+        fun isAutoRevokeExempted(pkg: String, userId: Int): Boolean = true
+        fun setAutoRevokeExempted(pkg: String, exempt: Boolean, userId: Int): Boolean = true
+    }
+
+    @Test
+    fun letsAFailedProtectionLookupReachTheCallerAndCachesOnlyAnswers() {
+        val stub = SyntheticFlakyPermissionManager()
+        val gateway = BinderPermissionGateway(stub)
+
+        val error = assertThrows(IllegalStateException::class.java) {
+            gateway.isDangerousPermission("com.example.permission.UNKNOWN")
+        }
+        assertEquals("permission service is busy", error.message)
+        assertThrows(IllegalStateException::class.java) {
+            gateway.isDangerousPermission("com.example.permission.UNKNOWN")
+        }
+        assertEquals(2, stub.lookups)
+
+        stub.failing = false
+        assertFalse(gateway.isDangerousPermission("com.example.permission.UNKNOWN"))
+        assertFalse(gateway.isDangerousPermission("com.example.permission.UNKNOWN"))
+        assertEquals(3, stub.lookups)
     }
 
     @Test

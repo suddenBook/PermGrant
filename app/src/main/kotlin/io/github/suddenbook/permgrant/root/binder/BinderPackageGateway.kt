@@ -1,7 +1,12 @@
 package io.github.suddenbook.permgrant.root.binder
 
+import android.Manifest
 import android.content.Intent
-import io.github.suddenbook.permgrant.core.PermissionFlagConstants
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
+import android.service.notification.NotificationListenerService
 import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
 import io.github.suddenbook.permgrant.model.ServiceComponentDescriptor
 import io.github.suddenbook.permgrant.root.binder.common.BinderServiceLookup
@@ -11,6 +16,8 @@ import io.github.suddenbook.permgrant.root.gateway.PackageGateway
 
 /**
  * Adaptive Binder adapter over SystemServer IPackageManager ("package") for API 33-37+.
+ *
+ * Only the Binder methods are reflected; the parcelables they return are public SDK classes and are read as such.
  */
 class BinderPackageGateway(
     private val packageManagerService: Any = BinderServiceLookup.requireService(
@@ -40,12 +47,6 @@ class BinderPackageGateway(
         Int::class.javaPrimitiveType!!,
     ) ?: error("IPackageManager.checkPermission(String, String, int) not found")
 
-    private val getPackagesForUidMethod = ReflectionMethodResolver.findMethodOrNull(
-        packageManagerService.javaClass,
-        "getPackagesForUid",
-        Int::class.javaPrimitiveType!!,
-    ) ?: error("IPackageManager.getPackagesForUid(int) not found")
-
     private val queryIntentServicesLongMethod = ReflectionMethodResolver.findMethodOrNull(
         packageManagerService.javaClass,
         "queryIntentServices",
@@ -70,43 +71,38 @@ class BinderPackageGateway(
             getInstalledLongMethod != null -> ReflectionMethodResolver.invokeUnwrapped(
                 getInstalledLongMethod,
                 packageManagerService,
-                PermissionFlagConstants.GET_PERMISSIONS_FLAG,
+                PackageManager.GET_PERMISSIONS.toLong(),
                 userId,
             )
             getInstalledIntMethod != null -> ReflectionMethodResolver.invokeUnwrapped(
                 getInstalledIntMethod,
                 packageManagerService,
-                PermissionFlagConstants.GET_PERMISSIONS_FLAG.toInt(),
+                PackageManager.GET_PERMISSIONS,
                 userId,
             )
             else -> error("No compatible IPackageManager.getInstalledPackages overload found")
         }
 
-        val rawPackages = unwrapParceledListSlice(slice)
-        val result = ArrayList<InstalledAppDescriptor>(rawPackages.size)
-        for (packageInfo in rawPackages) {
-            val clazz = packageInfo.javaClass
-            val packageName = clazz.getField("packageName").get(packageInfo) as? String ?: continue
-            val appInfo = clazz.getField("applicationInfo").get(packageInfo) ?: continue
-            val appInfoClass = appInfo.javaClass
-            val uid = appInfoClass.getField("uid").getInt(appInfo)
-            val flags = appInfoClass.getField("flags").getInt(appInfo)
-            val isSystemApp = (flags and PermissionFlagConstants.FLAG_SYSTEM) != 0
-            val isPersistent = (flags and PermissionFlagConstants.FLAG_PERSISTENT) != 0
-            val targetSdk = appInfoClass.getField("targetSdkVersion").getInt(appInfo)
-            @Suppress("UNCHECKED_CAST")
-            val requested = (clazz.getField("requestedPermissions").get(packageInfo) as? Array<String>)
-                ?.toList()
-                .orEmpty()
+        val packages = unwrapParceledListSlice(slice).filterIsInstance<PackageInfo>()
+        val packagesPerUid = HashMap<Int, Int>()
+        for (info in packages) {
+            val uid = info.applicationInfo?.uid ?: continue
+            packagesPerUid[uid] = (packagesPerUid[uid] ?: 0) + 1
+        }
+
+        val result = ArrayList<InstalledAppDescriptor>(packages.size)
+        for (info in packages) {
+            val appInfo = info.applicationInfo ?: continue
             result.add(
                 InstalledAppDescriptor(
-                    packageName = packageName,
+                    packageName = info.packageName,
                     userId = userId,
-                    uid = uid,
-                    isSystemApp = isSystemApp,
-                    targetSdkVersion = targetSdk,
-                    requestedPermissions = requested,
-                    isPersistent = isPersistent,
+                    uid = appInfo.uid,
+                    isSystemApp = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+                    targetSdkVersion = appInfo.targetSdkVersion,
+                    requestedPermissions = info.requestedPermissions?.toList().orEmpty(),
+                    isPersistent = (appInfo.flags and ApplicationInfo.FLAG_PERSISTENT) != 0,
+                    hasDedicatedUid = declaredSharedUserId(info) == null && packagesPerUid[appInfo.uid] == 1,
                 ),
             )
         }
@@ -123,29 +119,17 @@ class BinderPackageGateway(
             userId,
         ) as Int
 
-    /** Lists all packages sharing a given multi-user Linux UID. */
-    override fun getPackagesForUid(uid: Int): List<String> {
-        @Suppress("UNCHECKED_CAST")
-        val packages = ReflectionMethodResolver.invokeUnwrapped(
-            getPackagesForUidMethod,
-            packageManagerService,
-            uid,
-        ) as? Array<String>
-        return packages?.toList().orEmpty()
-    }
-
     /** Queries installed NotificationListenerService components for one user profile. */
     override fun queryNotificationListenerServices(userId: Int): List<ServiceComponentDescriptor> {
-        val intent = Intent(PermissionFlagConstants.ACTION_NOTIFICATION_LISTENER_SERVICE)
-        // MATCH_DIRECT_BOOT_AWARE (0x80000) | MATCH_DIRECT_BOOT_UNAWARE (0x40000)
-        val flags = 0x000C0000L
+        val intent = Intent(NotificationListenerService.SERVICE_INTERFACE)
+        val flags = PackageManager.MATCH_DIRECT_BOOT_AWARE or PackageManager.MATCH_DIRECT_BOOT_UNAWARE
         val slice = when {
             queryIntentServicesLongMethod != null -> ReflectionMethodResolver.invokeUnwrapped(
                 queryIntentServicesLongMethod,
                 packageManagerService,
                 intent,
                 null,
-                flags,
+                flags.toLong(),
                 userId,
             )
             queryIntentServicesIntMethod != null -> ReflectionMethodResolver.invokeUnwrapped(
@@ -153,32 +137,24 @@ class BinderPackageGateway(
                 packageManagerService,
                 intent,
                 null,
-                flags.toInt(),
+                flags,
                 userId,
             )
-            else -> return emptyList()
+            else -> error("No compatible IPackageManager.queryIntentServices overload found")
         }
 
-        val resolved = unwrapParceledListSlice(slice)
-        val components = ArrayList<ServiceComponentDescriptor>(resolved.size)
-        for (resolveInfo in resolved) {
-            val serviceInfo = runCatching {
-                resolveInfo.javaClass.getField("serviceInfo").get(resolveInfo)
-            }.getOrNull() ?: continue
-            val servicePermission = runCatching {
-                serviceInfo.javaClass.getField("permission").get(serviceInfo) as? String
-            }.getOrNull()
-            if (servicePermission != PermissionFlagConstants.PERMISSION_BIND_NOTIFICATION_LISTENER_SERVICE) {
-                continue
-            }
-            val pkg = runCatching {
-                serviceInfo.javaClass.getField("packageName").get(serviceInfo) as? String
-            }.getOrNull() ?: continue
-            val cls = runCatching {
-                serviceInfo.javaClass.getField("name").get(serviceInfo) as? String
-            }.getOrNull() ?: continue
-            components.add(ServiceComponentDescriptor(packageName = pkg, className = cls))
+        val components = LinkedHashSet<ServiceComponentDescriptor>()
+        for (resolved in unwrapParceledListSlice(slice)) {
+            val service = (resolved as? ResolveInfo)?.serviceInfo ?: continue
+            if (service.permission != Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE) continue
+            val packageName = service.packageName ?: continue
+            val className = service.name ?: continue
+            components.add(ServiceComponentDescriptor(packageName = packageName, className = className))
         }
-        return components.distinct()
+        return components.toList()
     }
+
+    /** Reads the shared user a package declares; the SDK offers no other public way to learn it. */
+    @Suppress("DEPRECATION")
+    private fun declaredSharedUserId(info: PackageInfo): String? = info.sharedUserId
 }

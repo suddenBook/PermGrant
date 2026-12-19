@@ -78,7 +78,7 @@ class BatteryWhitelistStage(
                         opCode = powerExemptOp,
                         uid = app.uid,
                         packageName = app.packageName,
-                        dedicatedUid = context.isDedicatedUid(app.uid, packageGateway),
+                        dedicatedUid = app.hasDedicatedUid,
                         dryRun = dryRun,
                     )
                     when (outcome.status) {
@@ -109,7 +109,9 @@ class BatteryWhitelistStage(
             if (!dryRun && pendingWhitelistBatch.isNotEmpty() && !context.isCancelled()) {
                 val batchList = pendingWhitelistBatch.toList()
                 runCatching {
-                    deviceIdleGateway.addPowerSaveWhitelistApps(batchList)
+                    batchList.chunked(WHITELIST_CHUNK_SIZE).forEach { chunk ->
+                        deviceIdleGateway.addPowerSaveWhitelistApps(chunk)
+                    }
                     confirmedWhitelist.addAll(batchList)
                     actionable += batchList.size
                     breakdown["DEVICEIDLE_WHITELIST"] =
@@ -154,5 +156,10 @@ class BatteryWhitelistStage(
             elapsedMs = (context.nowMs() - startMs).coerceAtLeast(0L),
             perUserMetrics = userResults,
         )
+    }
+
+    companion object {
+        /** Keeps one Binder transaction small however many packages are pending. */
+        private const val WHITELIST_CHUNK_SIZE: Int = 100
     }
 }

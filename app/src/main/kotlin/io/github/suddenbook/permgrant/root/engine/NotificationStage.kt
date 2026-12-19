@@ -97,7 +97,7 @@ class NotificationStage(
                         opCode = postNotifOp,
                         uid = app.uid,
                         packageName = app.packageName,
-                        dedicatedUid = context.isDedicatedUid(app.uid, packageGateway),
+                        dedicatedUid = app.hasDedicatedUid,
                         dryRun = dryRun,
                     )
                     if (!packageMutated) {

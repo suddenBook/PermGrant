@@ -88,7 +88,7 @@ class RestrictedSettingsStage(
                         opCode = restrictedOp,
                         uid = app.uid,
                         packageName = app.packageName,
-                        dedicatedUid = context.isDedicatedUid(app.uid, packageGateway),
+                        dedicatedUid = app.hasDedicatedUid,
                         dryRun = dryRun,
                     )
                     when (outcome.status) {

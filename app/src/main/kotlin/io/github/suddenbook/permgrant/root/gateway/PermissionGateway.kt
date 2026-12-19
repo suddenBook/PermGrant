@@ -4,7 +4,7 @@ package io.github.suddenbook.permgrant.root.gateway
  * Abstraction over SystemServer IPermissionManager for runtime permissions, flags, allowlists, and auto-revoke.
  */
 interface PermissionGateway {
-    /** Determines whether a permission's base protection level is PROTECTION_DANGEROUS. */
+    /** Determines whether a permission's base protection level is PROTECTION_DANGEROUS; a failed lookup throws. */
     fun isDangerousPermission(permissionName: String): Boolean
 
     /** Grants a runtime permission to a package for a given user profile. */

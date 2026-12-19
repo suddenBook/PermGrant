@@ -66,8 +66,10 @@ class BinderEnhancedConfirmationGateway(
     override fun clearRestriction(packageName: String, userId: Int) {
         val service = ecmService ?: return
         setClearRestrictionAllowedMethod?.let { allowMethod ->
-            runCatching {
+            try {
                 ReflectionMethodResolver.invokeUnwrapped(allowMethod, service, packageName, userId)
+            } catch (_: Exception) {
+                // Best effort: the clear below is the call that counts, and it reports its own failure.
             }
         }
         val clearMethod = clearRestrictionMethod ?: return

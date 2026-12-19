@@ -19,23 +19,8 @@ object PermissionFlagConstants {
     /** AppOps mode permitting an operation only while foregrounded. */
     const val MODE_FOREGROUND: Int = 4
 
-    /** PackageManager permission protection mask extracting base level. */
-    const val PROTECTION_MASK_BASE: Int = 0xF
-
-    /** PackageManager.PROTECTION_DANGEROUS base protection level. */
-    const val PROTECTION_DANGEROUS: Int = 1
-
     /** PackageManager.PERMISSION_GRANTED return code. */
     const val PERMISSION_GRANTED: Int = 0
-
-    /** PackageManager.GET_PERMISSIONS package query flag. */
-    const val GET_PERMISSIONS_FLAG: Long = 4096L
-
-    /** ApplicationInfo.FLAG_SYSTEM bitmask. */
-    const val FLAG_SYSTEM: Int = 0x1
-
-    /** ApplicationInfo.FLAG_PERSISTENT bitmask identifying critical resident OS processes. */
-    const val FLAG_PERSISTENT: Int = 0x8
 
     /** Permission flag blocking further runtime prompt retries. */
     const val FLAG_PERMISSION_USER_FIXED: Int = 0x2
@@ -97,14 +82,6 @@ object PermissionFlagConstants {
 
     /** Android permission governing Do Not Disturb / Notification Policy access. */
     const val PERMISSION_ACCESS_NOTIFICATION_POLICY: String = "android.permission.ACCESS_NOTIFICATION_POLICY"
-
-    /** Android service action implemented by NotificationListenerService components. */
-    const val ACTION_NOTIFICATION_LISTENER_SERVICE: String =
-        "android.service.notification.NotificationListenerService"
-
-    /** Required service permission guarding genuine NotificationListenerService components. */
-    const val PERMISSION_BIND_NOTIFICATION_LISTENER_SERVICE: String =
-        "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
 
     /** Sentinel setting identifier probed against Enhanced Confirmation Mode. */
     const val ECM_PROBE_SETTING_ACCESSIBILITY: String = "android:bind_accessibility_service"

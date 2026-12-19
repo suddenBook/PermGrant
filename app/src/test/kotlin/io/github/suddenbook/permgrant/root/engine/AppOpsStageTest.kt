@@ -28,9 +28,9 @@ class AppOpsStageTest {
                 "android.permission.MANAGE_EXTERNAL_STORAGE",
                 "android.permission.CAMERA",
             ),
+            hasDedicatedUid = true,
         )
         fake.packagesByUser[0] = mutableListOf(dedicatedApp)
-        fake.packagesByUid[10200] = listOf(dedicatedApp.packageName)
         // Simulate a blocking UID-level deny on MANAGE_EXTERNAL_STORAGE (op 92)
         fake.uidOpModes[Pair(92, 10200)] = PermissionFlagConstants.MODE_IGNORED
         // Simulate stale package-level ignore on granted CAMERA (op 26)
@@ -103,9 +103,6 @@ class AppOpsStageTest {
             isPersistent = true,
         )
         fake.packagesByUser[0] = mutableListOf(regularApp, networkStack, systemUi)
-        fake.packagesByUid[10201] = listOf(regularApp.packageName)
-        fake.packagesByUid[1073] = listOf(networkStack.packageName)
-        fake.packagesByUid[10195] = listOf(systemUi.packageName)
 
         val stage = AppOpsStage(fake, fake)
         val ctx = StageExecutionContext(
@@ -159,7 +156,6 @@ class AppOpsStageTest {
             requestedPermissions = listOf("android.permission.CAMERA"),
         )
         fake.packagesByUser[0] = mutableListOf(app)
-        fake.packagesByUid[10209] = listOf(app.packageName)
         fake.grantedPermissions.add(Triple(0, app.packageName, "android.permission.CAMERA"))
         // Simulate AOSP foreground-only runtime grant: raw mode is MODE_FOREGROUND (4),
         // while live checkOperation() returns MODE_IGNORED (1) when backgrounded.
@@ -198,7 +194,6 @@ class AppOpsStageTest {
             requestedPermissions = listOf("android.permission.ACCESS_WIFI_STATE"),
         )
         fake.packagesByUser[0] = mutableListOf(app)
-        fake.packagesByUid[10210] = listOf(app.packageName)
         fake.grantedPermissions.add(Triple(0, app.packageName, "android.permission.ACCESS_WIFI_STATE"))
         fake.uidOpModes[Pair(0, 10210)] = PermissionFlagConstants.MODE_IGNORED
 

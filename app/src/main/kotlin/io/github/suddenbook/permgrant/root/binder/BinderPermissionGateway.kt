@@ -1,5 +1,6 @@
 package io.github.suddenbook.permgrant.root.binder
 
+import android.content.pm.PermissionInfo
 import io.github.suddenbook.permgrant.core.PermissionFlagConstants
 import io.github.suddenbook.permgrant.root.binder.common.BinderServiceLookup
 import io.github.suddenbook.permgrant.root.binder.common.ReflectionMethodResolver
@@ -58,22 +59,23 @@ class BinderPermissionGateway(
     private val getFlagsAdapter = resolveFourOrThreeArgAdapter(permissionManagerService.javaClass, "getPermissionFlags")
     private val updateFlagsAdapter = resolveUpdateFlagsAdapter(permissionManagerService.javaClass)
 
-    /** Checks and caches whether a permission has base protection level PROTECTION_DANGEROUS. */
-    override fun isDangerousPermission(permissionName: String): Boolean =
-        dangerousCache.computeIfAbsent(permissionName) { perm ->
-            runCatching {
-                val info = ReflectionMethodResolver.invokeUnwrapped(
-                    getPermissionInfoMethod,
-                    permissionManagerService,
-                    perm,
-                    "android",
-                    0,
-                ) ?: return@runCatching false
-                val protectionLevel = info.javaClass.getField("protectionLevel").getInt(info)
-                (protectionLevel and PermissionFlagConstants.PROTECTION_MASK_BASE) ==
-                    PermissionFlagConstants.PROTECTION_DANGEROUS
-            }.getOrDefault(false)
-        }
+    /**
+     * Checks whether a permission has base protection level PROTECTION_DANGEROUS. Only answers the platform gave
+     * are cached; a lookup that fails throws, so a broken service never reads as "not dangerous".
+     */
+    override fun isDangerousPermission(permissionName: String): Boolean {
+        dangerousCache[permissionName]?.let { return it }
+        val info = ReflectionMethodResolver.invokeUnwrapped(
+            getPermissionInfoMethod,
+            permissionManagerService,
+            permissionName,
+            "android",
+            0,
+        ) as PermissionInfo?
+        val dangerous = info != null && info.protection == PermissionInfo.PROTECTION_DANGEROUS
+        dangerousCache[permissionName] = dangerous
+        return dangerous
+    }
 
     /** Grants a dangerous runtime permission to a package using the version-matched AIDL overload. */
     override fun grantRuntimePermission(packageName: String, permissionName: String, userId: Int) {

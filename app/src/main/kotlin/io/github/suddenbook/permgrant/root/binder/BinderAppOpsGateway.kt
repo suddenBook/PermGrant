@@ -68,6 +68,8 @@ class BinderAppOpsGateway(
         val opToPermission = aomClass.getDeclaredMethod("opToPermission", intType).apply { isAccessible = true }
         val opToDefaultMode = aomClass.getDeclaredMethod("opToDefaultMode", intType).apply { isAccessible = true }
         val opToSwitch = aomClass.getDeclaredMethod("opToSwitch", intType).apply { isAccessible = true }
+        val permissionToOpCode = aomClass.getDeclaredMethod("permissionToOpCode", String::class.java)
+            .apply { isAccessible = true }
 
         val descriptors = ArrayList<AppOpDescriptor>(numOp)
         for (opCode in 0 until numOp) {
@@ -76,6 +78,8 @@ class BinderAppOpsGateway(
             val permission = runCatching { opToPermission.invoke(null, opCode) as? String }.getOrNull()
             val defaultMode = runCatching { opToDefaultMode.invoke(null, opCode) as Int }.getOrDefault(1)
             val switchOp = runCatching { opToSwitch.invoke(null, opCode) as Int }.getOrDefault(-1)
+            val isCanonicalForPermission = permission != null &&
+                runCatching { permissionToOpCode.invoke(null, permission) as Int == opCode }.getOrDefault(false)
             descriptors.add(
                 AppOpDescriptor(
                     opCode = opCode,
@@ -84,6 +88,7 @@ class BinderAppOpsGateway(
                     permission = permission,
                     defaultMode = defaultMode,
                     switchOp = switchOp,
+                    isCanonicalForPermission = isCanonicalForPermission,
                 ),
             )
         }

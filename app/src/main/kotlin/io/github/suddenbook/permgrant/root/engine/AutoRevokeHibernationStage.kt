@@ -70,14 +70,20 @@ class AutoRevokeHibernationStage(
                     actionable++
                     breakdown["AUTO_REVOKE_EXEMPT"] = (breakdown["AUTO_REVOKE_EXEMPT"] ?: 0) + 1
                 } else {
-                    runCatching { permissionGateway.setAutoRevokeExempted(app.packageName, true, userId) }
+                    try {
+                        permissionGateway.setAutoRevokeExempted(app.packageName, true, userId)
+                    } catch (_: Exception) {
+                        // The verification read below decides the outcome.
+                    }
                     var verified = runCatching {
                         permissionGateway.isAutoRevokeExempted(app.packageName, userId)
                     }.getOrDefault(false)
 
                     if (!verified && autoRevokeOp != null) {
-                        runCatching {
+                        try {
                             appOpsGateway.setMode(autoRevokeOp, app.uid, app.packageName, PermissionFlagConstants.MODE_IGNORED)
+                        } catch (_: Exception) {
+                            // The verification read below decides the outcome.
                         }
                         verified = runCatching {
                             permissionGateway.isAutoRevokeExempted(app.packageName, userId)
@@ -146,7 +152,7 @@ class AutoRevokeHibernationStage(
                         opCode = exemptHibernationOp,
                         uid = app.uid,
                         packageName = app.packageName,
-                        dedicatedUid = context.isDedicatedUid(app.uid, packageGateway),
+                        dedicatedUid = app.hasDedicatedUid,
                         dryRun = dryRun,
                     )
                     when (outcome.status) {

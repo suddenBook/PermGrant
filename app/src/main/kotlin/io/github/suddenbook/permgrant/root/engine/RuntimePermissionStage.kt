@@ -44,7 +44,15 @@ class RuntimePermissionStage(
             packages.forEachIndexed { index, app ->
                 if (context.isCancelled()) return@forEachIndexed
                 val dangerousPerms = app.requestedPermissions
-                    .filter { perm -> permissionGateway.isDangerousPermission(perm) }
+                    .filter { perm ->
+                        runCatching { permissionGateway.isDangerousPermission(perm) }.getOrElse { err ->
+                            failed++
+                            if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
+                                errors.add("${app.packageName} | $perm -> ${err.javaClass.simpleName}: ${err.message}")
+                            }
+                            false
+                        }
+                    }
                     .sortedBy(::computePermissionGrantOrder)
 
                 for (perm in dangerousPerms) {

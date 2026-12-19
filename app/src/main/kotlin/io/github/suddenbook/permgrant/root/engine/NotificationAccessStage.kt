@@ -54,6 +54,7 @@ class NotificationAccessStage(
             val dndCandidates = packages.filter { app ->
                 PermissionFlagConstants.PERMISSION_ACCESS_NOTIFICATION_POLICY in app.requestedPermissions
             }
+            val policyAccess = runCatching { notificationGateway.readNotificationPolicyAccess() }.getOrNull()
 
             val totalWork = (installedListeners.size + dndCandidates.size).coerceAtLeast(1)
             var completedWork = 0
@@ -88,7 +89,7 @@ class NotificationAccessStage(
                             opCode = receiveSensitiveOp,
                             uid = ownerApp.uid,
                             packageName = ownerApp.packageName,
-                            dedicatedUid = context.isDedicatedUid(ownerApp.uid, packageGateway),
+                            dedicatedUid = ownerApp.hasDedicatedUid,
                             dryRun = dryRun,
                         )
                         when (sensitiveOutcome.status) {
@@ -124,7 +125,7 @@ class NotificationAccessStage(
             for (app in dndCandidates) {
                 if (context.isCancelled()) break
                 val hasPolicyAccess = runCatching {
-                    notificationGateway.isNotificationPolicyAccessGranted(app.packageName, userId)
+                    policyAccess?.isGranted(app.packageName, userId) == true
                 }.getOrDefault(false)
 
                 if (hasPolicyAccess) {

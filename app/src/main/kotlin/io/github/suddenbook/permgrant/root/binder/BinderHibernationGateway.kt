@@ -50,10 +50,13 @@ class BinderHibernationGateway(
         return ReflectionMethodResolver.invokeUnwrapped(method, service, packageName, userId) as Boolean
     }
 
-    /** Sets the per-user hibernation state of a package. */
+    /** Sets the per-user hibernation state of a package, or throws when the platform has no setter for it. */
     override fun setHibernatingForUser(packageName: String, userId: Int, hibernating: Boolean) {
-        val service = hibernationService ?: return
-        val method = setHibernatingForUserMethod ?: return
+        val service = hibernationService
+        val method = setHibernatingForUserMethod
+        if (service == null || method == null) {
+            throw UnsupportedOperationException("IAppHibernationService.setHibernatingForUser is unavailable")
+        }
         ReflectionMethodResolver.invokeUnwrapped(method, service, packageName, userId, hibernating)
     }
 
@@ -64,10 +67,13 @@ class BinderHibernationGateway(
         return ReflectionMethodResolver.invokeUnwrapped(method, service, packageName) as Boolean
     }
 
-    /** Sets the global hibernation state of a package. */
+    /** Sets the global hibernation state of a package, or throws when the platform has no setter for it. */
     override fun setHibernatingGlobally(packageName: String, hibernating: Boolean) {
-        val service = hibernationService ?: return
-        val method = setHibernatingGloballyMethod ?: return
+        val service = hibernationService
+        val method = setHibernatingGloballyMethod
+        if (service == null || method == null) {
+            throw UnsupportedOperationException("IAppHibernationService.setHibernatingGlobally is unavailable")
+        }
         ReflectionMethodResolver.invokeUnwrapped(method, service, packageName, hibernating)
     }
 }

@@ -1,15 +1,22 @@
 package io.github.suddenbook.permgrant.root.binder
 
 import android.content.ComponentName
+import android.os.DeadObjectException
 import io.github.suddenbook.permgrant.model.ServiceComponentDescriptor
 import io.github.suddenbook.permgrant.root.binder.common.BinderServiceLookup
+import io.github.suddenbook.permgrant.root.binder.common.ProcessCommandRunner
 import io.github.suddenbook.permgrant.root.binder.common.ReflectionMethodResolver
+import io.github.suddenbook.permgrant.root.binder.common.SystemToolPaths
 import io.github.suddenbook.permgrant.root.gateway.NotificationGateway
+import io.github.suddenbook.permgrant.root.gateway.NotificationPolicyAccess
 import java.lang.reflect.Method
 
 /**
  * Adaptive Binder adapter over INotificationManager ("notification") and Android 17+
  * IContextualModeManager ("contextual_mode") for notifications, listener services, and DND policy access.
+ *
+ * The Binder interfaces answer DND access questions for the calling user only, so the per-user picture comes from
+ * the service's own state dump.
  */
 class BinderNotificationGateway(
     private val notificationService: Any = BinderServiceLookup.requireService(
@@ -20,6 +27,7 @@ class BinderNotificationGateway(
         serviceName = "contextual_mode",
         interfaceClassName = "android.app.modes.IContextualModeManager",
     ),
+    private val readNotificationDump: () -> String? = ::dumpNotificationService,
 ) : NotificationGateway {
     private val intType = Int::class.javaPrimitiveType!!
     private val boolType = Boolean::class.javaPrimitiveType!!
@@ -106,9 +114,10 @@ class BinderNotificationGateway(
 
     /** Returns all currently enabled NotificationListenerService components for one user profile. */
     override fun getEnabledNotificationListeners(userId: Int): Set<ServiceComponentDescriptor> {
-        val method = getEnabledListenersMethod ?: return emptySet()
-        val rawList = ReflectionMethodResolver.invokeUnwrapped(method, notificationService, userId) as? List<*>
-            ?: return emptySet()
+        val method = getEnabledListenersMethod
+            ?: throw UnsupportedOperationException("INotificationManager.getEnabledNotificationListeners not found")
+        val rawList = ReflectionMethodResolver.invokeUnwrapped(method, notificationService, userId) as List<*>?
+            ?: error("INotificationManager.getEnabledNotificationListeners returned no list")
         return rawList.mapNotNull { item ->
             val component = item as? ComponentName ?: return@mapNotNull null
             ServiceComponentDescriptor(
@@ -158,13 +167,41 @@ class BinderNotificationGateway(
         }
     }
 
-    /** Checks whether a package holds Do Not Disturb / Notification Policy access across API 33-37+. */
-    override fun isNotificationPolicyAccessGranted(packageName: String, userId: Int): Boolean {
-        for (backend in policyBackends) {
-            val result = backend.queryPolicyAccessOrNull(packageName, userId)
-            if (result != null) return result
+    /**
+     * Reads DND access for every user from the service dump. When the dump cannot be used, only the calling user
+     * stays answerable, through the Binder backends, and every other user reads as unknown.
+     */
+    override fun readNotificationPolicyAccess(): NotificationPolicyAccess {
+        val approvedByUser = readNotificationDump()?.let(::parseNotificationPolicyAccessDump)
+        if (approvedByUser != null) {
+            return NotificationPolicyAccess { packageName, userId -> packageName in approvedByUser[userId].orEmpty() }
         }
-        return false
+
+        val callingUserPackages = policyBackends.firstNotNullOfOrNull { it.enabledZenPackagesOrNull() }
+        return NotificationPolicyAccess { packageName, userId ->
+            when {
+                userId != CALLING_USER_ID -> null
+                callingUserPackages != null -> packageName in callingUserPackages
+                else -> isGrantedForCallingUser(packageName)
+            }
+        }
+    }
+
+    /**
+     * Asks the backends in turn about one package of the calling user. That user always has an answer, so when no
+     * backend gives one the last failure is thrown instead of being passed off as "unknown".
+     */
+    private fun isGrantedForCallingUser(packageName: String): Boolean {
+        var lastError: Exception? = null
+        for (backend in policyBackends) {
+            try {
+                backend.isGrantedForCallingUserOrNull(packageName)?.let { return it }
+            } catch (error: Exception) {
+                if (error is DeadObjectException) throw error
+                lastError = error
+            }
+        }
+        throw lastError ?: UnsupportedOperationException("No DND policy access query exists for the calling user")
     }
 
     /** Grants or revokes Do Not Disturb / Notification Policy access for a package and user across API 33-37+. */
@@ -215,24 +252,25 @@ class BinderNotificationGateway(
             boolType,
         )
 
-        fun queryPolicyAccessOrNull(packageName: String, userId: Int): Boolean? {
-            val zenMethod = getEnabledZenPackagesMethod
-            if (userId == 0 && zenMethod != null) {
-                val zenPackages = runCatching {
-                    ReflectionMethodResolver.invokeUnwrapped(zenMethod, service) as? List<*>
-                }.getOrNull()
-                if (zenPackages != null) {
-                    return zenPackages.any { it == packageName }
-                }
+        /**
+         * Lists the calling user's approved packages in one call, or null when this backend cannot. A failure
+         * here is not final, because each package can still be asked about on its own.
+         */
+        fun enabledZenPackagesOrNull(): Set<String>? {
+            val method = getEnabledZenPackagesMethod ?: return null
+            return try {
+                val packages = ReflectionMethodResolver.invokeUnwrapped(method, service) as? List<*>
+                packages?.filterIsInstance<String>()?.toSet()
+            } catch (error: Exception) {
+                if (error is DeadObjectException) throw error
+                null
             }
+        }
+
+        /** Asks about one package for the calling user; null when this backend has no such query. */
+        fun isGrantedForCallingUserOrNull(packageName: String): Boolean? {
             val method = isPolicyForPackageMethod ?: isPolicyMethod ?: return null
-            if (userId != 0) {
-                // Single-arg policy queries inspect the calling user (0), so avoid false positives on secondary users.
-                return null
-            }
-            return runCatching {
-                ReflectionMethodResolver.invokeUnwrapped(method, service, packageName) as? Boolean
-            }.getOrNull()
+            return ReflectionMethodResolver.invokeUnwrapped(method, service, packageName) as? Boolean
         }
 
         fun setPolicyAccess(packageName: String, userId: Int, granted: Boolean) {
@@ -258,8 +296,19 @@ class BinderNotificationGateway(
     }
 
     companion object {
+        /** The root process always calls as the system user, the only one the Binder queries can describe. */
+        private const val CALLING_USER_ID: Int = 0
+
         private fun isModesRefactorDisabledError(error: Throwable?): Boolean =
             error is IllegalStateException &&
                 error.message?.contains("refactor_modes_code", ignoreCase = true) == true
+
+        /** Dumps the notification service unfiltered, because the filtered variants leave the approval lists out. */
+        private fun dumpNotificationService(): String? = try {
+            val result = ProcessCommandRunner.run(SystemToolPaths.DUMPSYS, "notification")
+            result.output.takeIf { !result.timedOut && result.exitCode == 0 && !result.outputTruncated }
+        } catch (_: Exception) {
+            null
+        }
     }
 }

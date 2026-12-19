@@ -2,6 +2,8 @@ package io.github.suddenbook.permgrant.root.engine
 
 import android.os.Process
 import io.github.suddenbook.permgrant.root.binder.common.ProcessCommandRunner
+import io.github.suddenbook.permgrant.root.binder.common.SystemToolPaths
+import java.io.File
 
 /**
  * Detects the active root implementation label inside the privileged root process.
@@ -11,14 +13,12 @@ object RootBackendDetector {
     fun detectRootBackendName(): String {
         val uid = Process.myUid()
         if (uid != 0) return "Unprivileged (uid $uid)"
-
-        val rawVersion = runCatching {
-            val result = ProcessCommandRunner.run("su", "-v", timeoutSeconds = 5L)
-            if (result.timedOut) "" else result.output.trim()
-        }.getOrNull().orEmpty()
-
-        return formatSuVersionOutput(rawVersion)
+        return formatSuVersionOutput(readSuVersion())
     }
+
+    /** Picks the first su binary that exists among the known install locations, so no PATH lookup is involved. */
+    internal fun findSuBinary(exists: (String) -> Boolean = { path -> File(path).exists() }): String? =
+        SystemToolPaths.SU_CANDIDATES.firstOrNull(exists)
 
     /** Normalizes raw `su -v` stdout into a clean human-readable backend string. */
     internal fun formatSuVersionOutput(rawOutput: String): String {
@@ -34,4 +34,16 @@ object RootBackendDetector {
         }
         return line
     }
+
+    private fun readSuVersion(): String {
+        val suBinary = findSuBinary() ?: return ""
+        return try {
+            val result = ProcessCommandRunner.run(suBinary, "-v", timeoutSeconds = SU_TIMEOUT_SECONDS)
+            if (result.timedOut) "" else result.output.trim()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private const val SU_TIMEOUT_SECONDS: Long = 5L
 }

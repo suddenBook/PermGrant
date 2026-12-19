@@ -28,16 +28,15 @@ class BinderDeviceIdleGateway(
         deviceIdleService.javaClass,
         "addPowerSaveWhitelistApps",
         List::class.java,
-    )
+    ) ?: error("IDeviceIdleController.addPowerSaveWhitelistApps(List) not found")
 
     /** Reads all package names currently on the permanent DeviceIdle power-save whitelist. */
     override fun getFullPowerWhitelist(): Set<String> {
-        @Suppress("UNCHECKED_CAST")
         val packages = ReflectionMethodResolver.invokeUnwrapped(
             getFullPowerWhitelistMethod,
             deviceIdleService,
-        ) as? Array<String>
-        return packages?.toSet().orEmpty()
+        ) as Array<*>? ?: error("IDeviceIdleController.getFullPowerWhitelist() returned no list")
+        return packages.filterIsInstance<String>().toSet()
     }
 
     /** Adds one package to the permanent DeviceIdle power-save whitelist. */
@@ -45,19 +44,9 @@ class BinderDeviceIdleGateway(
         ReflectionMethodResolver.invokeUnwrapped(addSingleMethod, deviceIdleService, packageName)
     }
 
-    /** Adds multiple packages in safe Binder-sized chunks, falling back to single-package calls. */
-    override fun addPowerSaveWhitelistApps(packageNames: List<String>) {
-        if (packageNames.isEmpty()) return
-        if (addBatchMethod != null) {
-            packageNames.chunked(BATCH_CHUNK_SIZE).forEach { chunk ->
-                ReflectionMethodResolver.invokeUnwrapped(addBatchMethod, deviceIdleService, chunk)
-            }
-        } else {
-            packageNames.forEach { pkg -> addPowerSaveWhitelistApp(pkg) }
-        }
-    }
-
-    companion object {
-        private const val BATCH_CHUNK_SIZE: Int = 100
+    /** Adds the packages in one Binder call and returns the platform's count of accepted names. */
+    override fun addPowerSaveWhitelistApps(packageNames: List<String>): Int {
+        if (packageNames.isEmpty()) return 0
+        return ReflectionMethodResolver.invokeUnwrapped(addBatchMethod, deviceIdleService, packageNames) as Int
     }
 }

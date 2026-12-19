@@ -11,6 +11,7 @@ import io.github.suddenbook.permgrant.root.gateway.EnhancedConfirmationGateway
 import io.github.suddenbook.permgrant.root.gateway.HibernationGateway
 import io.github.suddenbook.permgrant.root.gateway.NetworkPolicyGateway
 import io.github.suddenbook.permgrant.root.gateway.NotificationGateway
+import io.github.suddenbook.permgrant.root.gateway.NotificationPolicyAccess
 import io.github.suddenbook.permgrant.root.gateway.PackageGateway
 import io.github.suddenbook.permgrant.root.gateway.PermissionGateway
 import io.github.suddenbook.permgrant.root.gateway.UserGateway
@@ -32,7 +33,6 @@ class FakeDeviceGateways :
 
     var activeUsers: List<Int> = listOf(0)
     val packagesByUser: MutableMap<Int, MutableList<InstalledAppDescriptor>> = LinkedHashMap()
-    val packagesByUid: MutableMap<Int, List<String>> = HashMap()
     val dangerousPermissions: MutableSet<String> = mutableSetOf(
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
@@ -88,13 +88,6 @@ class FakeDeviceGateways :
         } else {
             -1
         }
-
-    override fun getPackagesForUid(uid: Int): List<String> =
-        packagesByUid[uid] ?: packagesByUser.values
-            .flatten()
-            .filter { it.uid == uid }
-            .map { it.packageName }
-            .distinct()
 
     override fun queryNotificationListenerServices(userId: Int): List<ServiceComponentDescriptor> =
         listenerServicesByUser[userId].orEmpty()
@@ -210,8 +203,10 @@ class FakeDeviceGateways :
         if (granted) set.add(component) else set.remove(component)
     }
 
-    override fun isNotificationPolicyAccessGranted(packageName: String, userId: Int): Boolean =
-        dndGrantedByUser[Pair(userId, packageName)] ?: false
+    override fun readNotificationPolicyAccess(): NotificationPolicyAccess {
+        val granted = HashMap(dndGrantedByUser)
+        return NotificationPolicyAccess { packageName, userId -> granted[Pair(userId, packageName)] ?: false }
+    }
 
     override fun setNotificationPolicyAccessGranted(packageName: String, userId: Int, granted: Boolean) {
         dndGrantedByUser[Pair(userId, packageName)] = granted
@@ -258,11 +253,12 @@ class FakeDeviceGateways :
         powerWhitelist.add(packageName)
     }
 
-    override fun addPowerSaveWhitelistApps(packageNames: List<String>) {
+    override fun addPowerSaveWhitelistApps(packageNames: List<String>): Int {
         if (failBatchPowerWhitelist) {
             throw IllegalStateException("Simulated batch deviceidle failure")
         }
         powerWhitelist.addAll(packageNames)
+        return packageNames.size
     }
 
     override fun flushAppOpsSettings(): Boolean {

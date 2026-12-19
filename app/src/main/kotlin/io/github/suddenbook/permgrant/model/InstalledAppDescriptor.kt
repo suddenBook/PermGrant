@@ -12,4 +12,6 @@ data class InstalledAppDescriptor(
     val targetSdkVersion: Int,
     val requestedPermissions: List<String> = emptyList(),
     val isPersistent: Boolean = false,
+    /** True when no other package runs under this uid, so a uid-level AppOps mode touches this package alone. */
+    val hasDedicatedUid: Boolean = false,
 )

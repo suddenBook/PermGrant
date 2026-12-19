@@ -3,6 +3,7 @@ package io.github.suddenbook.permgrant.root.binder
 import io.github.suddenbook.permgrant.root.binder.common.BinderServiceLookup
 import io.github.suddenbook.permgrant.root.binder.common.ProcessCommandRunner
 import io.github.suddenbook.permgrant.root.binder.common.ReflectionMethodResolver
+import io.github.suddenbook.permgrant.root.binder.common.SystemToolPaths
 import io.github.suddenbook.permgrant.root.gateway.UserGateway
 
 /**
@@ -102,7 +103,7 @@ class BinderUserGateway(
 
     /** Parses `pm list users` stdout as a resilient fallback when IUserManager signatures drift. */
     private fun queryRunningUsersFromPmList(): List<Int> {
-        val result = ProcessCommandRunner.run("pm", "list", "users")
+        val result = ProcessCommandRunner.run(SystemToolPaths.PM, "list", "users")
         if (result.timedOut) return emptyList()
         return parseRunningUserIdsFromPmOutput(result.output)
     }

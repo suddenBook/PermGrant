@@ -93,7 +93,7 @@ class NotificationStagesTest {
         assertEquals(3, metrics.actionableCount)
         assertEquals(0, metrics.failedCount)
         assertTrue(listenerComponent in fake.getEnabledNotificationListeners(0))
-        assertTrue(fake.isNotificationPolicyAccessGranted(listenerApp.packageName, 0))
+        assertEquals(true, fake.readNotificationPolicyAccess().isGranted(listenerApp.packageName, 0))
         assertEquals(
             PermissionFlagConstants.MODE_ALLOWED,
             fake.checkOperation(148, listenerApp.uid, listenerApp.packageName),

@@ -70,7 +70,7 @@ class AppOpsStage(
 
             packages.forEachIndexed { index, app ->
                 if (context.isCancelled()) return@forEachIndexed
-                val dedicatedUid = context.isDedicatedUid(app.uid, packageGateway)
+                val dedicatedUid = app.hasDedicatedUid
                 val evaluatedSwitchOps = HashSet<Int>()
 
                 // Category A & B: Manifest-declared permission-backed AppOps

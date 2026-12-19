@@ -22,8 +22,11 @@ interface NotificationGateway {
         granted: Boolean,
     )
 
-    /** Checks whether a package holds Do Not Disturb / Notification Policy access for a user. */
-    fun isNotificationPolicyAccessGranted(packageName: String, userId: Int): Boolean
+    /**
+     * Reads who holds Do Not Disturb / Notification Policy access right now. One read serves every package and
+     * user of a pass, so callers ask again only after they changed something.
+     */
+    fun readNotificationPolicyAccess(): NotificationPolicyAccess
 
     /** Grants or revokes Do Not Disturb / Notification Policy access for a package and user. */
     fun setNotificationPolicyAccessGranted(packageName: String, userId: Int, granted: Boolean)

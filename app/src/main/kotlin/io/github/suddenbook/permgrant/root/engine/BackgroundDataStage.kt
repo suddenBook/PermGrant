@@ -90,7 +90,7 @@ class BackgroundDataStage(
                 }
 
                 // 2. Background execution AppOps (RUN_IN_BACKGROUND & RUN_ANY_IN_BACKGROUND)
-                val dedicatedUid = context.isDedicatedUid(app.uid, packageGateway)
+                val dedicatedUid = app.hasDedicatedUid
                 for ((opName, opCode) in bgOps) {
                     val outcome = AppOpModeEnforcer.ensureAllowed(
                         appOpsGateway = appOpsGateway,

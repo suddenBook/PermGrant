@@ -119,6 +119,14 @@ class CoreUtilitiesTest {
     }
 
     @Test
+    fun probesTheKnownSuLocationsInOrderAndReportsNoneWhenAllAreMissing() {
+        assertEquals("/system/bin/su", RootBackendDetector.findSuBinary { true })
+        assertEquals("/system/xbin/su", RootBackendDetector.findSuBinary { it != "/system/bin/su" })
+        assertEquals("/debug_ramdisk/su", RootBackendDetector.findSuBinary { it == "/debug_ramdisk/su" })
+        assertEquals(null, RootBackendDetector.findSuBinary { false })
+    }
+
+    @Test
     fun formatsBatchRunReportWithAllMetricsAndErrors() {
         val report = BatchRunReport(
             timestampEpochMs = 1_700_000_000_000L,
