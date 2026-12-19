@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PermGrant</string>
+
+    <plurals name="excluded_packages">
+        <item quantity="one">%d package excluded in Exclusions tab</item>
+        <item quantity="other">%d packages excluded in Exclusions tab</item>
+    </plurals>
 </resources>

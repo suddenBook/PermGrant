@@ -3,28 +3,13 @@ package io.github.suddenbook.permgrant.ui
 import io.github.suddenbook.permgrant.data.RootConnectionState
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
 import io.github.suddenbook.permgrant.model.PersistedAppSettings
-import io.github.suddenbook.permgrant.model.RootEnvironmentInfo
-import io.github.suddenbook.permgrant.ui.state.PermGrantUiState
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Verifies when the UI state allows an audit or a grant to start. */
 class PermGrantUiStateTest {
-    private val ready = PermGrantUiState(
-        rootState = RootConnectionState.Connected(
-            RootEnvironmentInfo(
-                isRootAvailable = true,
-                uid = 0,
-                rootBackendName = "KernelSU 3.4.2",
-                sdkInt = 37,
-                androidRelease = "17",
-                activeUserIds = listOf(0),
-                ecmSupported = true,
-            ),
-        ),
-        settingsLoaded = true,
-    )
+    private val ready = connectedUiState()
 
     @Test
     fun runMayStartWhenRootIsConnectedSettingsAreLoadedAndNothingRuns() {

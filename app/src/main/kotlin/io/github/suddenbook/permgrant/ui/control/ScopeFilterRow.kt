@@ -13,6 +13,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.R
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
@@ -36,6 +39,7 @@ fun ScopeFilterRow(
             text = "Scope",
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.semantics { heading() },
         )
 
         FlowRow(
@@ -62,9 +66,10 @@ fun ScopeFilterRow(
             )
         }
 
-        if (scope.excludedPackages.isNotEmpty()) {
+        val excludedCount = scope.excludedPackages.size
+        if (excludedCount > 0) {
             Text(
-                text = "${scope.excludedPackages.size} package(s) excluded in Exclusions tab",
+                text = pluralStringResource(R.plurals.excluded_packages, excludedCount, excludedCount),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

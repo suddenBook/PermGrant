@@ -74,33 +74,7 @@ fun ActionBarSection(
                 }
             }
         } else {
-            val current = progress()
-            val modePrefix = if (activeRunDryRun) "Auditing" else "Granting"
-            val statusLine = if (current != null) {
-                "$modePrefix ${current.stageIndex + 1}/${current.totalStages}: " +
-                    "${current.stageId.displayName} (User ${current.currentUserId} · " +
-                    "${current.processedPackages}/${current.totalPackages})"
-            } else {
-                "$modePrefix enabled stages..."
-            }
-
-            Text(
-                text = statusLine,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            if (current != null && current.totalStages > 0 && current.totalPackages > 0) {
-                val stageWeight = 1f / current.totalStages.toFloat()
-                val withinStage = current.processedPackages.toFloat() / current.totalPackages.toFloat()
-                val fraction = (current.stageIndex * stageWeight + withinStage * stageWeight).coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
+            RunProgress(progress = progress, dryRun = activeRunDryRun)
 
             OutlinedButton(
                 onClick = onCancel,
@@ -117,5 +91,45 @@ fun ActionBarSection(
                 )
             }
         }
+    }
+}
+
+/**
+ * Status line and bar of the active run.
+ *
+ * The only place that reads the progress, so its frequent updates recompose nothing but these two elements. The line
+ * is deliberately not a live region: it changes several times a second.
+ */
+@Composable
+private fun RunProgress(
+    progress: () -> StageProgressUpdate?,
+    dryRun: Boolean,
+) {
+    val current = progress()
+    val modePrefix = if (dryRun) "Auditing" else "Granting"
+    val statusLine = if (current != null) {
+        "$modePrefix ${current.stageIndex + 1}/${current.totalStages}: " +
+            "${current.stageId.displayName} (User ${current.currentUserId} · " +
+            "${current.processedPackages}/${current.totalPackages})"
+    } else {
+        "$modePrefix enabled stages..."
+    }
+
+    Text(
+        text = statusLine,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    if (current != null && current.totalStages > 0 && current.totalPackages > 0) {
+        val stageWeight = 1f / current.totalStages.toFloat()
+        val withinStage = current.processedPackages.toFloat() / current.totalPackages.toFloat()
+        val fraction = (current.stageIndex * stageWeight + withinStage * stageWeight).coerceIn(0f, 1f)
+        LinearProgressIndicator(
+            progress = { fraction },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
     }
 }

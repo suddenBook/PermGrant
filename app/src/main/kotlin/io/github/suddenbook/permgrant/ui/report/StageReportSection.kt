@@ -12,24 +12,41 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.R
 import io.github.suddenbook.permgrant.model.StageExecutionResult
 
-/** Displays expandable per-user metrics, op breakdowns, and failure diagnostics for a single stage. */
+/**
+ * Displays expandable per-user metrics, op breakdowns, and failure diagnostics for a single stage.
+ *
+ * Whether the section is open belongs to one stage of one report: the next report starts from its own default, open
+ * when it has failures or pending items.
+ */
 @Composable
 fun StageReportSection(
     stageResult: StageExecutionResult,
+    reportTimestampEpochMs: Long,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by rememberSaveable(stageResult.stageId.name) {
+    var expanded by rememberSaveable(
+        reportTimestampEpochMs,
+        stageResult.stageId,
+        saver = expandedSaver(reportTimestampEpochMs),
+    ) {
         mutableStateOf(stageResult.totalFailed() > 0 || stageResult.totalActionable() > 0)
     }
     val actionWord = if (stageResult.dryRun) "pending" else "updated"
@@ -43,7 +60,11 @@ fun StageReportSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded }
+                    .clickable(
+                        onClickLabel = if (expanded) "collapse details" else "expand details",
+                        role = Role.Button,
+                    ) { expanded = !expanded }
+                    .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -66,9 +87,10 @@ fun StageReportSection(
                         },
                     )
                 }
+                // Decorative: the state description and the click label of the row already say what it shows.
                 Icon(
                     painter = painterResource(if (expanded) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
-                    contentDescription = if (expanded) "Collapse details" else "Expand details",
+                    contentDescription = null,
                 )
             }
 
@@ -86,6 +108,7 @@ fun StageReportSection(
                                 text = "User ${userMetrics.userId} (${userMetrics.packagesEvaluated} packages)",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.semantics { heading() },
                             )
 
                             val details = buildList {
@@ -144,3 +167,17 @@ fun StageReportSection(
         }
     }
 }
+
+/**
+ * Saves the open state together with the report it was chosen for.
+ *
+ * Restoring ignores the inputs of [rememberSaveable], so without the check a value kept for one report would come
+ * back under the next one when the Report tab is opened again.
+ */
+private fun expandedSaver(reportTimestampEpochMs: Long): Saver<MutableState<Boolean>, Any> =
+    listSaver<MutableState<Boolean>, Any>(
+        save = { listOf(reportTimestampEpochMs, it.value) },
+        restore = { saved ->
+            if (saved[0] == reportTimestampEpochMs) mutableStateOf(saved[1] as Boolean) else null
+        },
+    )

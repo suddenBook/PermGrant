@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -19,12 +21,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.R
 import io.github.suddenbook.permgrant.model.BatchRunReport
+import io.github.suddenbook.permgrant.ui.layout.ContentMaxWidth
+import io.github.suddenbook.permgrant.ui.layout.ScreenContentPadding
+import io.github.suddenbook.permgrant.ui.layout.contentColumnWidth
 
 /** Displays the structured per-user, per-stage execution or audit report with Copy and Share actions. */
 @Composable
@@ -46,6 +54,7 @@ fun ReportScreen(
             contentAlignment = Alignment.Center,
         ) {
             Column(
+                modifier = Modifier.widthIn(max = ContentMaxWidth),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -74,20 +83,17 @@ fun ReportScreen(
     val totalFailed = report.stageResults.sumOf { it.totalFailed() }
     val modeHeading = if (report.dryRun) "Audit summary (dry run)" else "Grant execution summary"
     val actionWord = if (report.dryRun) "pending" else "updated"
+    val listPadding = remember(contentPadding) { contentPadding + ScreenContentPadding }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            top = contentPadding.calculateTopPadding() + 12.dp,
-            end = 16.dp,
-            bottom = contentPadding.calculateBottomPadding() + 24.dp,
-        ),
+        contentPadding = listPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item(key = "summary_header", contentType = "summary") {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.contentColumnWidth(),
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -101,6 +107,7 @@ fun ReportScreen(
                     Text(
                         text = modeHeading,
                         style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Text(
                         text = "$totalActionable $actionWord · $totalClean already clean · $totalFailed failed",
@@ -123,7 +130,7 @@ fun ReportScreen(
 
         item(key = "report_actions", contentType = "actions") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.contentColumnWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 FilledTonalButton(
@@ -161,7 +168,7 @@ fun ReportScreen(
         if (report.warnings.isNotEmpty()) {
             item(key = "warnings", contentType = "warnings") {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.contentColumnWidth(),
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -175,6 +182,7 @@ fun ReportScreen(
                         Text(
                             text = "Warnings",
                             style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.semantics { heading() },
                         )
                         for (warning in report.warnings) {
                             Text(
@@ -192,7 +200,11 @@ fun ReportScreen(
             key = { it.stageId.name },
             contentType = { "stage_report" },
         ) { stageResult ->
-            StageReportSection(stageResult = stageResult)
+            StageReportSection(
+                stageResult = stageResult,
+                reportTimestampEpochMs = report.timestampEpochMs,
+                modifier = Modifier.contentColumnWidth(),
+            )
         }
     }
 }

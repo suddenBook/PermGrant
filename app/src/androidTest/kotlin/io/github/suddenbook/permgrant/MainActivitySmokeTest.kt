@@ -10,7 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * On-device Compose smoke test verifying MainActivity launch and 3-tab Navigation 3 switching.
+ * On-device Compose smoke test verifying MainActivity launch and switching between the three tabs.
  */
 @RunWith(AndroidJUnit4::class)
 class MainActivitySmokeTest {
@@ -18,7 +18,7 @@ class MainActivitySmokeTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun launchesAndNavigatesAcrossAllThreeBottomTabs() {
+    fun launchesAndNavigatesAcrossAllThreeTabs() {
         composeRule.onNodeWithText("PermGrant").assertIsDisplayed()
         composeRule.onNodeWithText("Grant all").assertIsDisplayed()
 

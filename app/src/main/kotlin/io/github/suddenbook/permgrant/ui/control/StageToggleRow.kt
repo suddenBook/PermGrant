@@ -38,12 +38,16 @@ fun StageToggleRow(
             role = Role.Switch,
             onValueChange = onCheckedChange,
         ),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        enabled = enabled,
+        colors = ListItemDefaults.colors(
+            containerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+        ),
         supportingContent = {
+            // No colour of its own: the list item dims its texts while the row is disabled.
             Text(
                 text = supportingText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         trailingContent = {

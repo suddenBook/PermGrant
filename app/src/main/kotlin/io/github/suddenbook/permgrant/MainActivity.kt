@@ -5,7 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import io.github.suddenbook.permgrant.ui.navigation.PermGrantScaffold
+import io.github.suddenbook.permgrant.ui.navigation.PermGrantApp
 import io.github.suddenbook.permgrant.ui.state.PermGrantViewModel
 import io.github.suddenbook.permgrant.ui.state.PermGrantViewModelFactory
 import io.github.suddenbook.permgrant.ui.theme.PermGrantTheme
@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             PermGrantTheme {
-                PermGrantScaffold(viewModel = viewModel)
+                PermGrantApp(viewModel = viewModel)
             }
         }
     }

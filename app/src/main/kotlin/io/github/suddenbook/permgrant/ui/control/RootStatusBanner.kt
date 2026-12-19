@@ -16,6 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.R
 import io.github.suddenbook.permgrant.data.RootConnectionState
@@ -39,7 +42,11 @@ fun RootStatusBanner(
     }
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        // One node for the whole status, so a change of root state is announced once and in full, without
+        // interrupting what is being read.
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         shape = MaterialTheme.shapes.large,
         color = containerColor,
         contentColor = contentColor,

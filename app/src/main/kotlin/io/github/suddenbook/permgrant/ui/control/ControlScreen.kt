@@ -4,16 +4,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.model.StageId
 import io.github.suddenbook.permgrant.model.StageProgressUpdate
+import io.github.suddenbook.permgrant.ui.layout.ScreenContentPadding
+import io.github.suddenbook.permgrant.ui.layout.contentColumnWidth
 import io.github.suddenbook.permgrant.ui.state.PermGrantUiState
 
 /** Primary Control tab hosting root status, Grant All / Audit CTAs, scope chips, and 8 stage toggles. */
@@ -38,6 +45,7 @@ fun ControlScreen(
 ) {
     val stages = uiState.settings.stages
     val controlsEditable = !uiState.isRunning
+    val listPadding = remember(contentPadding) { contentPadding + ScreenContentPadding }
 
     if (uiState.showHazardousOpsDialog) {
         HazardousOpsDialog(
@@ -48,18 +56,15 @@ fun ControlScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            top = contentPadding.calculateTopPadding() + 12.dp,
-            end = 16.dp,
-            bottom = contentPadding.calculateBottomPadding() + 24.dp,
-        ),
+        contentPadding = listPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item(key = "root_banner", contentType = "banner") {
             RootStatusBanner(
                 rootState = uiState.rootState,
                 onRetry = onRetryRoot,
+                modifier = Modifier.contentColumnWidth(),
             )
         }
 
@@ -72,6 +77,7 @@ fun ControlScreen(
                 onGrantAll = onGrantAll,
                 onAudit = onAudit,
                 onCancel = onCancelRun,
+                modifier = Modifier.contentColumnWidth(),
             )
         }
 
@@ -82,7 +88,9 @@ fun ControlScreen(
                 onToggleThirdParty = onToggleThirdParty,
                 onToggleSystem = onToggleSystem,
                 onToggleAllUsers = onToggleAllUsers,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier
+                    .contentColumnWidth()
+                    .padding(top = 4.dp),
             )
         }
 
@@ -91,7 +99,10 @@ fun ControlScreen(
                 text = "Stages",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier
+                    .contentColumnWidth()
+                    .padding(top = 8.dp)
+                    .semantics { heading() },
             )
         }
 
@@ -108,6 +119,7 @@ fun ControlScreen(
                 pendingCount = uiState.pendingByStage[stageId],
                 cautionBadge = if (stageId == StageId.BATTERY_WHITELIST) "Battery impact" else null,
                 onCheckedChange = { enabled -> onToggleStage(stageId, enabled) },
+                modifier = Modifier.contentColumnWidth(),
             )
 
             if (stageId == StageId.APP_OPS && stages.appOps) {
@@ -117,7 +129,9 @@ fun ControlScreen(
                     checked = stages.includeUndeclaredAppOps,
                     enabled = controlsEditable,
                     onCheckedChange = onToggleUndeclaredAppOps,
-                    modifier = Modifier.padding(start = 16.dp),
+                    modifier = Modifier
+                        .contentColumnWidth()
+                        .padding(start = 16.dp),
                 )
                 StageToggleRow(
                     title = "Include hazardous / system-altering ops",
@@ -126,11 +140,16 @@ fun ControlScreen(
                     enabled = controlsEditable,
                     cautionBadge = "Opt-in",
                     onCheckedChange = onRequestHazardousAppOps,
-                    modifier = Modifier.padding(start = 16.dp),
+                    modifier = Modifier
+                        .contentColumnWidth()
+                        .padding(start = 16.dp),
                 )
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(
+                modifier = Modifier.contentColumnWidth(),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
         }
     }
 }
