@@ -47,6 +47,7 @@ fun PermGrantScaffold(
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val runProgress = viewModel.runProgress.collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(PermGrantDestination.Control)
     val currentDestination = (backStack.lastOrNull() as? PermGrantDestination)
         ?: PermGrantDestination.Control
@@ -74,16 +75,16 @@ fun PermGrantScaffold(
         }
     }
 
-    LaunchedEffect(uiState.statusBannerMessage) {
-        val message = uiState.statusBannerMessage ?: return@LaunchedEffect
+    LaunchedEffect(uiState.userMessage?.id) {
+        val message = uiState.userMessage ?: return@LaunchedEffect
         val offerReportAction = uiState.latestReport != null &&
             currentDestination != PermGrantDestination.Report
         val result = snackbarHostState.showSnackbar(
-            message = message,
+            message = message.text,
             actionLabel = if (offerReportAction) "View" else null,
             withDismissAction = true,
         )
-        viewModel.consumeStatusBannerMessage()
+        viewModel.consumeUserMessage(message.id)
         if (result == SnackbarResult.ActionPerformed) {
             switchTab(PermGrantDestination.Report)
         }
@@ -161,6 +162,7 @@ fun PermGrantScaffold(
                 entry<PermGrantDestination.Control> {
                     ControlScreen(
                         uiState = uiState,
+                        runProgress = { runProgress.value },
                         contentPadding = innerPadding,
                         onRetryRoot = viewModel::refreshRootEnvironment,
                         onGrantAll = { viewModel.startBatchRun(dryRun = false) },
@@ -186,8 +188,8 @@ fun PermGrantScaffold(
                 entry<PermGrantDestination.Exclusions> {
                     ExclusionsScreen(
                         uiState = uiState,
+                        queryState = viewModel.exclusionQuery,
                         contentPadding = innerPadding,
-                        onQueryChange = viewModel::updateExclusionQuery,
                         onFilterChange = viewModel::updateExclusionFilter,
                         onToggleExclusion = viewModel::togglePackageExclusion,
                         onClearAllExclusions = viewModel::clearAllExclusions,

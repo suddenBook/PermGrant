@@ -20,7 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.suddenbook.permgrant.ui.state.RootConnectionState
+import io.github.suddenbook.permgrant.data.RootConnectionState
 
 /** Displays the live privileged RootService status (backend, API level, users, ECM support) or retry action. */
 @Composable

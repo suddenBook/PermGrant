@@ -1,10 +1,10 @@
 package io.github.suddenbook.permgrant.ui
 
+import io.github.suddenbook.permgrant.data.RootConnectionState
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
 import io.github.suddenbook.permgrant.model.PersistedAppSettings
 import io.github.suddenbook.permgrant.model.RootEnvironmentInfo
 import io.github.suddenbook.permgrant.ui.state.PermGrantUiState
-import io.github.suddenbook.permgrant.ui.state.RootConnectionState
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

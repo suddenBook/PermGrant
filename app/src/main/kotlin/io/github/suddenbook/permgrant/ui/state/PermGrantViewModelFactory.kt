@@ -3,29 +3,27 @@ package io.github.suddenbook.permgrant.ui.state
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import io.github.suddenbook.permgrant.data.AppDisplayLabelResolver
-import io.github.suddenbook.permgrant.data.DataStoreSettingsRepository
-import io.github.suddenbook.permgrant.data.LibsuRootSessionRepository
+import io.github.suddenbook.permgrant.PermGrantApplication
 
 /**
- * Constructs PermGrantViewModel with production repositories without annotation-processor overhead.
+ * Constructs PermGrantViewModel from the process-wide objects of the application, without annotation-processor
+ * overhead.
  */
 class PermGrantViewModelFactory(
     context: Context,
 ) : ViewModelProvider.Factory {
-    private val appContext: Context = context.applicationContext
+    private val container = (context.applicationContext as PermGrantApplication).container
 
-    /** Instantiates PermGrantViewModel backed by libsu RootService, DataStore, and local PackageManager. */
+    /** Instantiates PermGrantViewModel on top of the shared root session and settings store. */
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass.isAssignableFrom(PermGrantViewModel::class.java)) {
             "Unsupported ViewModel class: ${modelClass.name}"
         }
-        val labelResolver = AppDisplayLabelResolver(appContext)
         return PermGrantViewModel(
-            rootSessionRepository = LibsuRootSessionRepository(appContext),
-            settingsRepository = DataStoreSettingsRepository(appContext),
-            resolveAppLabels = labelResolver::resolveLabels,
+            session = container.rootSession,
+            settingsRepository = container.settingsRepository,
+            resolveAppLabels = container.appLabelResolver::resolveLabels,
         ) as T
     }
 }

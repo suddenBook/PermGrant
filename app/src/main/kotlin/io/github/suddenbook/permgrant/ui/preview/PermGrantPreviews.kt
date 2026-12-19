@@ -2,11 +2,13 @@ package io.github.suddenbook.permgrant.ui.preview
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.suddenbook.permgrant.data.RootConnectionState
 import io.github.suddenbook.permgrant.model.BatchRunReport
 import io.github.suddenbook.permgrant.model.RootEnvironmentInfo
 import io.github.suddenbook.permgrant.model.StageExecutionResult
@@ -17,7 +19,6 @@ import io.github.suddenbook.permgrant.ui.exclusions.ExclusionsScreen
 import io.github.suddenbook.permgrant.ui.report.ReportScreen
 import io.github.suddenbook.permgrant.ui.state.ExclusionAppItem
 import io.github.suddenbook.permgrant.ui.state.PermGrantUiState
-import io.github.suddenbook.permgrant.ui.state.RootConnectionState
 import io.github.suddenbook.permgrant.ui.theme.PermGrantTheme
 
 /**
@@ -30,6 +31,7 @@ fun ControlScreenLightPreview() {
         Surface(color = MaterialTheme.colorScheme.background) {
             ControlScreen(
                 uiState = previewConnectedUiState(),
+                runProgress = { null },
                 contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
                 onRetryRoot = {},
                 onGrantAll = {},
@@ -64,6 +66,7 @@ fun ControlScreenDarkPreview() {
         Surface(color = MaterialTheme.colorScheme.background) {
             ControlScreen(
                 uiState = previewConnectedUiState(),
+                runProgress = { null },
                 contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
                 onRetryRoot = {},
                 onGrantAll = {},
@@ -92,8 +95,8 @@ fun ExclusionsScreenPreview() {
         Surface(color = MaterialTheme.colorScheme.background) {
             ExclusionsScreen(
                 uiState = previewConnectedUiState(),
+                queryState = rememberTextFieldState(),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
-                onQueryChange = {},
                 onFilterChange = {},
                 onToggleExclusion = {},
                 onClearAllExclusions = {},

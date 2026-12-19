@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Refresh
@@ -39,8 +42,8 @@ import io.github.suddenbook.permgrant.ui.state.PermGrantUiState
 @Composable
 fun ExclusionsScreen(
     uiState: PermGrantUiState,
+    queryState: TextFieldState,
     contentPadding: PaddingValues,
-    onQueryChange: (String) -> Unit,
     onFilterChange: (ExclusionsFilterMode) -> Unit,
     onToggleExclusion: (String) -> Unit,
     onClearAllExclusions: () -> Unit,
@@ -62,10 +65,9 @@ fun ExclusionsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             OutlinedTextField(
-                value = uiState.exclusionQuery,
-                onValueChange = onQueryChange,
+                state = queryState,
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 placeholder = { Text("Search app name or package") },
                 leadingIcon = {
                     Icon(
@@ -74,8 +76,8 @@ fun ExclusionsScreen(
                     )
                 },
                 trailingIcon = {
-                    if (uiState.exclusionQuery.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
+                    if (queryState.text.isNotEmpty()) {
+                        IconButton(onClick = { queryState.clearText() }) {
                             Icon(
                                 imageVector = Icons.Outlined.Clear,
                                 contentDescription = "Clear search",

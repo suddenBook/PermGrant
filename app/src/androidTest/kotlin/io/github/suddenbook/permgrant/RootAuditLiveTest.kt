@@ -2,11 +2,16 @@ package io.github.suddenbook.permgrant
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.suddenbook.permgrant.data.LibsuRootSessionRepository
+import io.github.suddenbook.permgrant.data.RootConnectionState
+import io.github.suddenbook.permgrant.data.RunState
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
 import io.github.suddenbook.permgrant.model.RunConfiguration
 import io.github.suddenbook.permgrant.model.StageToggleConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,43 +28,59 @@ import org.junit.runner.RunWith
 class RootAuditLiveTest {
     @Test
     fun bindsRootServiceAndCompletesReadOnlyAuditAcrossAllEightStagesWithZeroBinderErrors() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val repository = LibsuRootSessionRepository(context)
+        val application =
+            InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as PermGrantApplication
+        val session = application.container.rootSession
+        // The session belongs to the main thread; this test runs on the instrumentation thread.
+        withContext(Dispatchers.Main) {
+            session.attach()
+            session.connect()
+        }
         try {
-            val envResult = repository.connectAndInspect()
-            assumeTrue("Skipping live root test: ${envResult.exceptionOrNull()?.message}", envResult.isSuccess)
-            val env = envResult.getOrThrow()
-            assumeTrue("Skipping live root test: RootService did not run as uid 0", env.isRootAvailable)
+            val connection = withTimeout(CONNECT_TIMEOUT_MS) {
+                session.connection.first { it !is RootConnectionState.Checking }
+            }
+            assumeTrue(
+                "Skipping live root test: ${(connection as? RootConnectionState.Unavailable)?.reason}",
+                connection is RootConnectionState.Connected,
+            )
+            val env = (connection as RootConnectionState.Connected).info
 
             assertEquals(0, env.uid)
             assertTrue("Expected at least one active user", env.activeUserIds.isNotEmpty())
 
-            val candidates = repository.listExclusionCandidates().getOrThrow()
+            val candidates = session.loadExclusionCandidates().getOrThrow()
             assertTrue("Expected installed packages across device", candidates.isNotEmpty())
 
-            val auditReport = repository.executeRun(
-                config = RunConfiguration(
-                    scope = GrantScopeConfig(
-                        includeThirdParty = true,
-                        includeSystem = true,
-                        allRunningUsers = true,
+            withContext(Dispatchers.Main) {
+                session.startRun(
+                    RunConfiguration(
+                        scope = GrantScopeConfig(
+                            includeThirdParty = true,
+                            includeSystem = true,
+                            allRunningUsers = true,
+                        ),
+                        stages = StageToggleConfig(
+                            runtimePermissions = true,
+                            appOps = true,
+                            includeUndeclaredAppOps = true,
+                            includeHazardousAppOps = false,
+                            notifications = true,
+                            notificationAccess = true,
+                            backgroundData = true,
+                            autoRevokeHibernation = true,
+                            restrictedSettings = true,
+                            batteryWhitelist = true,
+                        ),
+                        dryRun = true,
                     ),
-                    stages = StageToggleConfig(
-                        runtimePermissions = true,
-                        appOps = true,
-                        includeUndeclaredAppOps = true,
-                        includeHazardousAppOps = false,
-                        notifications = true,
-                        notificationAccess = true,
-                        backgroundData = true,
-                        autoRevokeHibernation = true,
-                        restrictedSettings = true,
-                        batteryWhitelist = true,
-                    ),
-                    dryRun = true,
-                ),
-                onProgress = {},
-            ).getOrThrow()
+                )
+            }
+            val outcome = withTimeout(RUN_TIMEOUT_MS) {
+                session.run.first { it is RunState.Finished || it is RunState.Failed }
+            }
+            assertTrue("Audit ended without a report: $outcome", outcome is RunState.Finished)
+            val auditReport = (outcome as RunState.Finished).report
 
             assertTrue(auditReport.dryRun)
             assertFalse(auditReport.cancelled)
@@ -78,7 +99,12 @@ class RootAuditLiveTest {
                 )
             }
         } finally {
-            repository.disconnect()
+            withContext(Dispatchers.Main) { session.detach() }
         }
+    }
+
+    private companion object {
+        const val CONNECT_TIMEOUT_MS = 60_000L
+        const val RUN_TIMEOUT_MS = 300_000L
     }
 }

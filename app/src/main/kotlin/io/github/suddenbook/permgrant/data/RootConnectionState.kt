@@ -1,4 +1,4 @@
-package io.github.suddenbook.permgrant.ui.state
+package io.github.suddenbook.permgrant.data
 
 import io.github.suddenbook.permgrant.model.RootEnvironmentInfo
 

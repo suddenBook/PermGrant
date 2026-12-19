@@ -28,7 +28,7 @@ fun ActionBarSection(
     canExecute: Boolean,
     isRunning: Boolean,
     activeRunDryRun: Boolean,
-    progress: StageProgressUpdate?,
+    progress: () -> StageProgressUpdate?,
     onGrantAll: () -> Unit,
     onAudit: () -> Unit,
     onCancel: () -> Unit,
@@ -76,11 +76,12 @@ fun ActionBarSection(
                 }
             }
         } else {
+            val current = progress()
             val modePrefix = if (activeRunDryRun) "Auditing" else "Granting"
-            val statusLine = if (progress != null) {
-                "$modePrefix ${progress.stageIndex + 1}/${progress.totalStages}: " +
-                    "${progress.stageId.displayName} (User ${progress.currentUserId} · " +
-                    "${progress.processedPackages}/${progress.totalPackages})"
+            val statusLine = if (current != null) {
+                "$modePrefix ${current.stageIndex + 1}/${current.totalStages}: " +
+                    "${current.stageId.displayName} (User ${current.currentUserId} · " +
+                    "${current.processedPackages}/${current.totalPackages})"
             } else {
                 "$modePrefix enabled stages..."
             }
@@ -91,10 +92,10 @@ fun ActionBarSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            if (progress != null && progress.totalStages > 0 && progress.totalPackages > 0) {
-                val stageWeight = 1f / progress.totalStages.toFloat()
-                val withinStage = progress.processedPackages.toFloat() / progress.totalPackages.toFloat()
-                val fraction = (progress.stageIndex * stageWeight + withinStage * stageWeight).coerceIn(0f, 1f)
+            if (current != null && current.totalStages > 0 && current.totalPackages > 0) {
+                val stageWeight = 1f / current.totalStages.toFloat()
+                val withinStage = current.processedPackages.toFloat() / current.totalPackages.toFloat()
+                val fraction = (current.stageIndex * stageWeight + withinStage * stageWeight).coerceIn(0f, 1f)
                 LinearProgressIndicator(
                     progress = { fraction },
                     modifier = Modifier.fillMaxWidth(),

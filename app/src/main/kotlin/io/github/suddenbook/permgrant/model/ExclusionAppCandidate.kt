@@ -2,10 +2,7 @@ package io.github.suddenbook.permgrant.model
 
 import kotlinx.serialization.Serializable
 
-/**
- * Compact per-package record transferred over AIDL to populate the Exclusions screen safely
- * well under Android's 1 MB Binder transaction buffer limit.
- */
+/** One installed package as the root service lists it for the Exclusions screen, with the users that have it. */
 @Serializable
 data class ExclusionAppCandidate(
     val packageName: String,

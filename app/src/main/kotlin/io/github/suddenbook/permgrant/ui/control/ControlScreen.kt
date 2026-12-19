@@ -13,12 +13,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.model.StageId
+import io.github.suddenbook.permgrant.model.StageProgressUpdate
 import io.github.suddenbook.permgrant.ui.state.PermGrantUiState
 
 /** Primary Control tab hosting root status, Grant All / Audit CTAs, scope chips, and 8 stage toggles. */
 @Composable
 fun ControlScreen(
     uiState: PermGrantUiState,
+    runProgress: () -> StageProgressUpdate?,
     contentPadding: PaddingValues,
     onRetryRoot: () -> Unit,
     onGrantAll: () -> Unit,
@@ -66,7 +68,7 @@ fun ControlScreen(
                 canExecute = uiState.canExecute,
                 isRunning = uiState.isRunning,
                 activeRunDryRun = uiState.activeRunDryRun,
-                progress = uiState.progress,
+                progress = runProgress,
                 onGrantAll = onGrantAll,
                 onAudit = onAudit,
                 onCancel = onCancelRun,
