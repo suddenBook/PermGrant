@@ -17,6 +17,9 @@ fun formatBatchRunReportText(report: BatchRunReport): String {
         appendLine("Timestamp: $timestampText")
         appendLine("Users: ${report.userIds.joinToString(", ")}")
         appendLine("Elapsed: ${report.totalElapsedMs} ms")
+        if (report.aborted) {
+            appendLine("Status: ABORTED (SystemServer died; later stages did not run)")
+        }
         if (report.cancelled) {
             appendLine("Status: CANCELLED")
         }

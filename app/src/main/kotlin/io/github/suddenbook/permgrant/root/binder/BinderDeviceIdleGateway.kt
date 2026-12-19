@@ -18,12 +18,6 @@ class BinderDeviceIdleGateway(
         "getFullPowerWhitelist",
     ) ?: error("IDeviceIdleController.getFullPowerWhitelist() not found")
 
-    private val addSingleMethod = ReflectionMethodResolver.findMethodOrNull(
-        deviceIdleService.javaClass,
-        "addPowerSaveWhitelistApp",
-        String::class.java,
-    ) ?: error("IDeviceIdleController.addPowerSaveWhitelistApp(String) not found")
-
     private val addBatchMethod = ReflectionMethodResolver.findMethodOrNull(
         deviceIdleService.javaClass,
         "addPowerSaveWhitelistApps",
@@ -37,11 +31,6 @@ class BinderDeviceIdleGateway(
             deviceIdleService,
         ) as Array<*>? ?: error("IDeviceIdleController.getFullPowerWhitelist() returned no list")
         return packages.filterIsInstance<String>().toSet()
-    }
-
-    /** Adds one package to the permanent DeviceIdle power-save whitelist. */
-    override fun addPowerSaveWhitelistApp(packageName: String) {
-        ReflectionMethodResolver.invokeUnwrapped(addSingleMethod, deviceIdleService, packageName)
     }
 
     /** Adds the packages in one Binder call and returns the platform's count of accepted names. */

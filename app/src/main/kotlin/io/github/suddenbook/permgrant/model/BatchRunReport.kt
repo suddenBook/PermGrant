@@ -13,4 +13,6 @@ data class BatchRunReport(
     val stageResults: List<StageExecutionResult>,
     val appOpsFlushed: Boolean,
     val warnings: List<String> = emptyList(),
+    /** True when the run ended early because SystemServer died; the stages after that point never ran. */
+    val aborted: Boolean = false,
 )

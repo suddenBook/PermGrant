@@ -3,22 +3,23 @@ package io.github.suddenbook.permgrant.root.engine
 import io.github.suddenbook.permgrant.core.AppOpSafetyClassifier
 import io.github.suddenbook.permgrant.core.PermissionFlagConstants
 import io.github.suddenbook.permgrant.core.ProtectedProcessGuard
+import io.github.suddenbook.permgrant.core.UidClassifier
 import io.github.suddenbook.permgrant.model.AppOpDescriptor
 import io.github.suddenbook.permgrant.model.AppOpSafetyTier
+import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
 import io.github.suddenbook.permgrant.model.StageExecutionResult
 import io.github.suddenbook.permgrant.model.StageId
-import io.github.suddenbook.permgrant.model.StageUserMetrics
-import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
 import io.github.suddenbook.permgrant.root.gateway.PackageGateway
-import java.util.TreeMap
 
 /**
  * Stage 2: Audits or grants manifest-declared special AppOps, fixes stale ignored/errored normal
  * ops, and optionally grants safe undeclared or opt-in hazardous AppOps under the 3-tier safety policy.
+ *
+ * Ops whose mode follows a runtime permission are not part of this stage: the permission stage settles them.
+ * Core OS uids are not touched at all.
  */
 class AppOpsStage(
     private val packageGateway: PackageGateway,
-    private val appOpsGateway: AppOpsGateway,
 ) : PermissionStage {
     override val stageId: StageId = StageId.APP_OPS
 
@@ -27,185 +28,94 @@ class AppOpsStage(
         context: StageExecutionContext,
         onProgress: (userId: Int, processed: Int, total: Int) -> Unit,
     ): StageExecutionResult {
-        val startMs = context.nowMs()
-        val dryRun = context.config.dryRun
-        val includeUndeclared = context.config.stages.includeUndeclaredAppOps
         val includeHazardous = context.config.stages.includeHazardousAppOps
-
-        val classified = context.appOpsCatalog.associateWith { descriptor ->
+        val tiers = context.appOpsCatalog.associateWith { descriptor ->
             AppOpSafetyClassifier.classify(descriptor, context.appOpsByCode)
         }
-
-        val permToOps = HashMap<String, MutableList<AppOpDescriptor>>()
-        for (descriptor in context.appOpsCatalog) {
-            val tier = classified[descriptor] ?: continue
-            if (tier == AppOpSafetyTier.HARD_BLOCKED) continue
-            if (AppOpSafetyClassifier.isOwnedByDedicatedStage(descriptor.opName)) continue
-            val perm = descriptor.permission ?: continue
-            permToOps.getOrPut(perm) { ArrayList() }.add(descriptor)
-        }
-
-        val undeclaredTargetOps = buildUndeclaredCandidateOps(
-            catalog = context.appOpsCatalog,
-            classified = classified,
-            includeUndeclared = includeUndeclared,
+        val writableOps = context.appOpsCatalog.filter { descriptor -> !context.followsPermission(descriptor.opCode) }
+        val declaredOpsByPermission = groupDeclaredOpsByPermission(writableOps, tiers)
+        val undeclaredOps = selectUndeclaredOps(
+            candidates = writableOps,
+            tiers = tiers,
+            includeUndeclared = context.config.stages.includeUndeclaredAppOps,
             includeHazardous = includeHazardous,
         )
 
-        val userResults = ArrayList<StageUserMetrics>(context.userIds.size)
-        for (userId in context.userIds) {
-            if (context.isCancelled()) break
-            val packages = context.packagesByUser[userId].orEmpty()
-            var actionable = 0
-            var alreadyClean = 0
-            var uidConflictsFixed = 0
-            var expectedSkipped = 0
-            var failed = 0
-            val breakdown = TreeMap<String, Int>()
-            val errors = ArrayList<String>()
-
-            if (packages.isEmpty()) {
-                onProgress(userId, 1, 1)
-            }
-
-            packages.forEachIndexed { index, app ->
-                if (context.isCancelled()) return@forEachIndexed
-                val dedicatedUid = app.hasDedicatedUid
+        return context.runStage(stageId, onProgress) { pass ->
+            val metrics = pass.metrics
+            pass.forEachPackage { app ->
+                if (!UidClassifier.isAppUid(app.uid)) {
+                    metrics.skipped()
+                    return@forEachPackage
+                }
                 val evaluatedSwitchOps = HashSet<Int>()
 
-                // Category A & B: Manifest-declared permission-backed AppOps
-                for (perm in app.requestedPermissions) {
-                    val ops = permToOps[perm] ?: continue
-                    for (descriptor in ops) {
-                        val tier = classified[descriptor] ?: continue
+                // Ops backed by a permission the package declares.
+                for (permission in app.requestedPermissions) {
+                    for (descriptor in declaredOpsByPermission[permission].orEmpty()) {
+                        val tier = tiers.getValue(descriptor)
                         if (tier == AppOpSafetyTier.HAZARDOUS_OPT_IN && !includeHazardous) continue
                         if (!evaluatedSwitchOps.add(descriptor.switchOp)) continue
 
                         if (tier == AppOpSafetyTier.NORMAL_DEFAULT_ALLOW) {
-                            val switchPermission = context.appOpsByCode[descriptor.switchOp]?.permission
-                            val resetResult = fixStaleNormalOp(
-                                opCode = descriptor.opCode,
-                                perm = perm,
-                                switchPerm = switchPermission,
-                                uid = app.uid,
-                                packageName = app.packageName,
-                                userId = userId,
-                                dryRun = dryRun,
-                            )
-                            when (resetResult) {
-                                NormalOpResult.CLEAN -> alreadyClean++
-                                NormalOpResult.FIXED_OR_PENDING -> {
-                                    actionable++
-                                    breakdown[descriptor.opName] = (breakdown[descriptor.opName] ?: 0) + 1
-                                }
-                                NormalOpResult.SKIPPED -> Unit
-                            }
+                            restoreStaleDefaultAllowedOp(context, pass, app, descriptor, permission)
                         } else {
-                            val outcome = AppOpModeEnforcer.ensureAllowed(
-                                appOpsGateway = appOpsGateway,
-                                opCode = descriptor.opCode,
-                                uid = app.uid,
-                                packageName = app.packageName,
-                                dedicatedUid = dedicatedUid,
-                                dryRun = dryRun,
-                            )
-                            recordEnforcementOutcome(
-                                outcome = outcome,
+                            metrics.record(
+                                outcome = context.appOps.ensureAllowed(descriptor.opCode, app),
                                 packageName = app.packageName,
                                 opName = descriptor.opName,
-                                onClean = { alreadyClean++ },
-                                onActionable = { uidFixed ->
-                                    actionable++
-                                    if (uidFixed) uidConflictsFixed++
-                                    breakdown[descriptor.opName] = (breakdown[descriptor.opName] ?: 0) + 1
-                                },
-                                onFailure = { err ->
-                                    failed++
-                                    if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                                        errors.add(err)
-                                    }
-                                },
                             )
                         }
                     }
                 }
 
-                // Category C: Permission-less safe undeclared (+ optional hazardous) AppOps.
-                // Never apply undeclared or hazardous ops to core OS UIDs (< 10000) or persistent processes.
-                if (undeclaredTargetOps.isNotEmpty()) {
+                // Ops without a permission; persistent processes never receive these.
+                if (undeclaredOps.isNotEmpty()) {
                     if (!ProtectedProcessGuard.canReceiveUndeclaredOrHazardousAppOps(app)) {
-                        expectedSkipped++
+                        metrics.skipped()
                     } else {
-                        for (descriptor in undeclaredTargetOps) {
+                        for (descriptor in undeclaredOps) {
                             if (!AppOpSafetyClassifier.isApplicableToPackage(descriptor, app)) continue
                             if (!evaluatedSwitchOps.add(descriptor.switchOp)) continue
-                            val outcome = AppOpModeEnforcer.ensureAllowed(
-                                appOpsGateway = appOpsGateway,
-                                opCode = descriptor.opCode,
-                                uid = app.uid,
-                                packageName = app.packageName,
-                                dedicatedUid = dedicatedUid,
-                                dryRun = dryRun,
-                            )
-                            recordEnforcementOutcome(
-                                outcome = outcome,
+                            metrics.record(
+                                outcome = context.appOps.ensureAllowed(descriptor.opCode, app),
                                 packageName = app.packageName,
                                 opName = descriptor.opName,
-                                onClean = { alreadyClean++ },
-                                onActionable = { uidFixed ->
-                                    actionable++
-                                    if (uidFixed) uidConflictsFixed++
-                                    breakdown[descriptor.opName] = (breakdown[descriptor.opName] ?: 0) + 1
-                                },
-                                onFailure = { err ->
-                                    failed++
-                                    if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                                        errors.add(err)
-                                    }
-                                },
                             )
                         }
                     }
                 }
-
-                onProgress(userId, index + 1, packages.size)
             }
-
-            userResults.add(
-                StageUserMetrics(
-                    userId = userId,
-                    packagesEvaluated = packages.size,
-                    actionableCount = actionable,
-                    alreadyCleanCount = alreadyClean,
-                    uidConflictsFixedCount = uidConflictsFixed,
-                    expectedSkippedCount = expectedSkipped,
-                    failedCount = failed,
-                    breakdownByKey = breakdown,
-                    errorSamples = errors,
-                ),
-            )
         }
+    }
 
-        return StageExecutionResult(
-            stageId = stageId,
-            dryRun = dryRun,
-            elapsedMs = (context.nowMs() - startMs).coerceAtLeast(0L),
-            perUserMetrics = userResults,
-        )
+    /** Indexes the grantable permission-backed ops by the permission a manifest has to declare for them. */
+    private fun groupDeclaredOpsByPermission(
+        candidates: List<AppOpDescriptor>,
+        tiers: Map<AppOpDescriptor, AppOpSafetyTier>,
+    ): Map<String, List<AppOpDescriptor>> {
+        val byPermission = HashMap<String, MutableList<AppOpDescriptor>>()
+        for (descriptor in candidates) {
+            if (tiers[descriptor] == AppOpSafetyTier.HARD_BLOCKED) continue
+            if (AppOpSafetyClassifier.isOwnedByDedicatedStage(descriptor.opName)) continue
+            val permission = descriptor.permission ?: continue
+            byPermission.getOrPut(permission) { ArrayList() }.add(descriptor)
+        }
+        return byPermission
     }
 
     /** Pre-computes deduplicated candidate undeclared AppOps governed by the safety tier toggles. */
-    private fun buildUndeclaredCandidateOps(
-        catalog: List<AppOpDescriptor>,
-        classified: Map<AppOpDescriptor, AppOpSafetyTier>,
+    private fun selectUndeclaredOps(
+        candidates: List<AppOpDescriptor>,
+        tiers: Map<AppOpDescriptor, AppOpSafetyTier>,
         includeUndeclared: Boolean,
         includeHazardous: Boolean,
     ): List<AppOpDescriptor> {
         if (!includeUndeclared && !includeHazardous) return emptyList()
         val seenSwitchOps = HashSet<Int>()
         val selected = ArrayList<AppOpDescriptor>()
-        for (descriptor in catalog) {
-            val tier = classified[descriptor] ?: continue
+        for (descriptor in candidates) {
+            val tier = tiers[descriptor] ?: continue
             val eligible = AppOpSafetyClassifier.isEligibleForUndeclaredGrant(
                 descriptor = descriptor,
                 tier = tier,
@@ -219,68 +129,46 @@ class AppOpsStage(
         return selected
     }
 
-    private enum class NormalOpResult { CLEAN, FIXED_OR_PENDING, SKIPPED }
-
-    /** Resets a stale MODE_IGNORED or MODE_ERRORED override on a normal/runtime op when its permission is granted. */
-    private fun fixStaleNormalOp(
-        opCode: Int,
-        perm: String,
-        switchPerm: String?,
-        uid: Int,
-        packageName: String,
-        userId: Int,
-        dryRun: Boolean,
-    ): NormalOpResult {
-        val currentMode = runCatching { appOpsGateway.checkOperationRaw(opCode, uid, packageName) }
-            .getOrNull() ?: return NormalOpResult.SKIPPED
-        if (currentMode != PermissionFlagConstants.MODE_IGNORED &&
-            currentMode != PermissionFlagConstants.MODE_ERRORED
-        ) {
-            return NormalOpResult.CLEAN
+    /**
+     * Repairs a default-allowed op that a stale IGNORED or ERRORED mode blocks although the package holds the
+     * permission behind it, and behind the op it switches on.
+     */
+    private fun restoreStaleDefaultAllowedOp(
+        context: StageExecutionContext,
+        pass: StageUserPass,
+        app: InstalledAppDescriptor,
+        descriptor: AppOpDescriptor,
+        permission: String,
+    ) {
+        val metrics = pass.metrics
+        val subject = "${app.packageName} | ${descriptor.opName}"
+        val mode = metrics.read(subject) { context.appOps.currentMode(descriptor.opCode, app) } ?: return
+        if (mode != PermissionFlagConstants.MODE_IGNORED && mode != PermissionFlagConstants.MODE_ERRORED) {
+            metrics.clean()
+            return
         }
-        val permGranted = runCatching {
-            packageGateway.checkPermission(perm, packageName, userId) ==
-                PermissionFlagConstants.PERMISSION_GRANTED
-        }.getOrDefault(false)
-        if (!permGranted) return NormalOpResult.SKIPPED
-        // For switch-aliased ops (e.g. WIFI_SCAN -> COARSE_LOCATION), require the switchOp's governing permission too.
-        if (!switchPerm.isNullOrBlank() && switchPerm != perm) {
-            val switchGranted = runCatching {
-                packageGateway.checkPermission(switchPerm, packageName, userId) ==
+
+        val switchPermission = context.appOpsByCode[descriptor.switchOp]?.permission?.takeIf { it.isNotBlank() }
+        for (governingPermission in setOfNotNull(permission, switchPermission)) {
+            val granted = metrics.read(subject) {
+                packageGateway.checkPermission(governingPermission, app.packageName, pass.userId) ==
                     PermissionFlagConstants.PERMISSION_GRANTED
-            }.getOrDefault(false)
-            if (!switchGranted) return NormalOpResult.SKIPPED
+            } ?: return
+            if (!granted) {
+                metrics.skipped(PERMISSION_NOT_GRANTED_KEY)
+                return
+            }
         }
-        if (dryRun) return NormalOpResult.FIXED_OR_PENDING
 
-        return runCatching {
-            appOpsGateway.setMode(opCode, uid, packageName, PermissionFlagConstants.MODE_DEFAULT)
-            var after = appOpsGateway.checkOperationRaw(opCode, uid, packageName)
-            if (after == PermissionFlagConstants.MODE_IGNORED || after == PermissionFlagConstants.MODE_ERRORED) {
-                appOpsGateway.setMode(opCode, uid, packageName, PermissionFlagConstants.MODE_ALLOWED)
-                after = appOpsGateway.checkOperationRaw(opCode, uid, packageName)
-            }
-            if (after == PermissionFlagConstants.MODE_ALLOWED || after == PermissionFlagConstants.MODE_FOREGROUND) {
-                NormalOpResult.FIXED_OR_PENDING
-            } else {
-                NormalOpResult.SKIPPED
-            }
-        }.getOrDefault(NormalOpResult.SKIPPED)
+        metrics.record(
+            outcome = context.appOps.restoreAllowed(descriptor.opCode, app),
+            packageName = app.packageName,
+            opName = descriptor.opName,
+        )
     }
 
-    private inline fun recordEnforcementOutcome(
-        outcome: AppOpModeEnforcer.Outcome,
-        packageName: String,
-        opName: String,
-        onClean: () -> Unit,
-        onActionable: (uidFixed: Boolean) -> Unit,
-        onFailure: (String) -> Unit,
-    ) {
-        when (outcome.status) {
-            AppOpModeEnforcer.Status.ALREADY_ALLOWED -> onClean()
-            AppOpModeEnforcer.Status.WOULD_GRANT -> onActionable(false)
-            AppOpModeEnforcer.Status.GRANTED -> onActionable(outcome.uidConflictFixed)
-            AppOpModeEnforcer.Status.FAILED -> onFailure("$packageName | $opName -> ${outcome.errorMessage}")
-        }
+    companion object {
+        /** Breakdown key for blocked default-allowed ops left alone because their permission is not held. */
+        const val PERMISSION_NOT_GRANTED_KEY: String = "PERMISSION_NOT_GRANTED"
     }
 }

@@ -1,15 +1,11 @@
 package io.github.suddenbook.permgrant.root.engine
 
-import io.github.suddenbook.permgrant.core.PermissionFlagConstants
 import io.github.suddenbook.permgrant.core.UidClassifier
+import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
 import io.github.suddenbook.permgrant.model.StageExecutionResult
 import io.github.suddenbook.permgrant.model.StageId
-import io.github.suddenbook.permgrant.model.StageUserMetrics
-import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
 import io.github.suddenbook.permgrant.root.gateway.HibernationGateway
-import io.github.suddenbook.permgrant.root.gateway.PackageGateway
 import io.github.suddenbook.permgrant.root.gateway.PermissionGateway
-import java.util.TreeMap
 
 /**
  * Stage 6: Exempts packages from "Manage app if unused" (auto-revoke), applies inverted AppOp
@@ -17,9 +13,7 @@ import java.util.TreeMap
  * SYSTEM_EXEMPT_FROM_HIBERNATION where supported.
  */
 class AutoRevokeHibernationStage(
-    private val packageGateway: PackageGateway,
     private val permissionGateway: PermissionGateway,
-    private val appOpsGateway: AppOpsGateway,
     private val hibernationGateway: HibernationGateway,
 ) : PermissionStage {
     override val stageId: StageId = StageId.AUTO_REVOKE_HIBERNATION
@@ -29,177 +23,134 @@ class AutoRevokeHibernationStage(
         context: StageExecutionContext,
         onProgress: (userId: Int, processed: Int, total: Int) -> Unit,
     ): StageExecutionResult {
-        val startMs = context.nowMs()
         val dryRun = context.config.dryRun
         val autoRevokeOp = context.findOpCodeByName("AUTO_REVOKE_PERMISSIONS_IF_UNUSED")
-        val exemptHibernationOp = context.findOpCodeByName("SYSTEM_EXEMPT_FROM_HIBERNATION")
-        val userResults = ArrayList<StageUserMetrics>(context.userIds.size)
+        val exemptHibernationOp = context.findOpCodeByName(EXEMPT_FROM_HIBERNATION_KEY)
 
-        for (userId in context.userIds) {
-            if (context.isCancelled()) break
-            val packages = context.packagesByUser[userId].orEmpty()
-            var actionable = 0
-            var alreadyClean = 0
-            var uidConflictsFixed = 0
-            var expectedSkipped = 0
-            var failed = 0
-            val breakdown = TreeMap<String, Int>()
-            val errors = ArrayList<String>()
-
-            if (packages.isEmpty()) {
-                onProgress(userId, 1, 1)
-            }
-
-            packages.forEachIndexed { index, app ->
-                if (context.isCancelled()) return@forEachIndexed
+        return context.runStage(stageId, onProgress) { pass ->
+            val metrics = pass.metrics
+            val userId = pass.userId
+            pass.forEachPackage { app ->
+                // Core OS uids are exempt from auto-revoke and hibernation by design.
                 if (!UidClassifier.isAppUid(app.uid)) {
-                    // Core OS UIDs (< 10000) are inherently exempt from auto-revoke and hibernation by AOSP design.
-                    expectedSkipped++
-                    onProgress(userId, index + 1, packages.size)
-                    return@forEachIndexed
+                    metrics.skipped()
+                    return@forEachPackage
                 }
 
-                // 1. Auto-revoke exemption (Note: op AUTO_REVOKE_PERMISSIONS_IF_UNUSED is INVERTED -> MODE_IGNORED = exempt)
-                val currentlyExempt = runCatching {
-                    permissionGateway.isAutoRevokeExempted(app.packageName, userId)
-                }.getOrDefault(false)
+                exemptFromAutoRevoke(context, app, userId, autoRevokeOp, metrics)
 
-                if (currentlyExempt) {
-                    alreadyClean++
-                } else if (dryRun) {
-                    actionable++
-                    breakdown["AUTO_REVOKE_EXEMPT"] = (breakdown["AUTO_REVOKE_EXEMPT"] ?: 0) + 1
-                } else {
-                    try {
-                        permissionGateway.setAutoRevokeExempted(app.packageName, true, userId)
-                    } catch (_: Exception) {
-                        // The verification read below decides the outcome.
-                    }
-                    var verified = runCatching {
-                        permissionGateway.isAutoRevokeExempted(app.packageName, userId)
-                    }.getOrDefault(false)
-
-                    if (!verified && autoRevokeOp != null) {
-                        try {
-                            appOpsGateway.setMode(autoRevokeOp, app.uid, app.packageName, PermissionFlagConstants.MODE_IGNORED)
-                        } catch (_: Exception) {
-                            // The verification read below decides the outcome.
-                        }
-                        verified = runCatching {
-                            permissionGateway.isAutoRevokeExempted(app.packageName, userId)
-                        }.getOrDefault(false)
-                    }
-
-                    if (verified) {
-                        actionable++
-                        breakdown["AUTO_REVOKE_EXEMPT"] = (breakdown["AUTO_REVOKE_EXEMPT"] ?: 0) + 1
-                    } else {
-                        failed++
-                        if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                            errors.add("${app.packageName} (uid=${app.uid}) remained not auto-revoke exempted")
-                        }
-                    }
-                }
-
-                // 2. Un-hibernate per-user (and globally on primary user 0)
-                val hibernatingUser = runCatching {
-                    hibernationGateway.isHibernatingForUser(app.packageName, userId)
-                }.getOrDefault(false)
-                if (hibernatingUser) {
-                    if (dryRun) {
-                        actionable++
-                        breakdown["UNHIBERNATE_USER"] = (breakdown["UNHIBERNATE_USER"] ?: 0) + 1
-                    } else {
-                        runCatching {
-                            hibernationGateway.setHibernatingForUser(app.packageName, userId, false)
-                            actionable++
-                            breakdown["UNHIBERNATE_USER"] = (breakdown["UNHIBERNATE_USER"] ?: 0) + 1
-                        }.onFailure { err ->
-                            failed++
-                            if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                                errors.add("${app.packageName} (unhibernate user) -> ${err.javaClass.simpleName}: ${err.message}")
-                            }
-                        }
-                    }
-                }
-                if (userId == 0) {
-                    val hibernatingGlobal = runCatching {
-                        hibernationGateway.isHibernatingGlobally(app.packageName)
-                    }.getOrDefault(false)
-                    if (hibernatingGlobal) {
-                        if (dryRun) {
-                            actionable++
-                            breakdown["UNHIBERNATE_GLOBAL"] = (breakdown["UNHIBERNATE_GLOBAL"] ?: 0) + 1
-                        } else {
-                            runCatching {
-                                hibernationGateway.setHibernatingGlobally(app.packageName, false)
-                                actionable++
-                                breakdown["UNHIBERNATE_GLOBAL"] = (breakdown["UNHIBERNATE_GLOBAL"] ?: 0) + 1
-                            }.onFailure { err ->
-                                failed++
-                                if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                                    errors.add("${app.packageName} (unhibernate global) -> ${err.javaClass.simpleName}: ${err.message}")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 3. SYSTEM_EXEMPT_FROM_HIBERNATION AppOp (API 34+)
-                if (exemptHibernationOp != null) {
-                    val outcome = AppOpModeEnforcer.ensureAllowed(
-                        appOpsGateway = appOpsGateway,
-                        opCode = exemptHibernationOp,
-                        uid = app.uid,
-                        packageName = app.packageName,
-                        dedicatedUid = app.hasDedicatedUid,
+                wakeIfHibernating(
+                    subject = "${app.packageName} (unhibernate user)",
+                    key = UNHIBERNATE_USER_KEY,
+                    dryRun = dryRun,
+                    metrics = metrics,
+                    isHibernating = { hibernationGateway.isHibernatingForUser(app.packageName, userId) },
+                    wake = { hibernationGateway.setHibernatingForUser(app.packageName, userId, false) },
+                )
+                // Global hibernation is one device-wide state, settled together with the system user.
+                if (userId == SYSTEM_USER_ID) {
+                    wakeIfHibernating(
+                        subject = "${app.packageName} (unhibernate global)",
+                        key = UNHIBERNATE_GLOBAL_KEY,
                         dryRun = dryRun,
+                        metrics = metrics,
+                        isHibernating = { hibernationGateway.isHibernatingGlobally(app.packageName) },
+                        wake = { hibernationGateway.setHibernatingGlobally(app.packageName, false) },
                     )
-                    when (outcome.status) {
-                        AppOpModeEnforcer.Status.ALREADY_ALLOWED -> alreadyClean++
-                        AppOpModeEnforcer.Status.WOULD_GRANT -> {
-                            actionable++
-                            breakdown["SYSTEM_EXEMPT_FROM_HIBERNATION"] =
-                                (breakdown["SYSTEM_EXEMPT_FROM_HIBERNATION"] ?: 0) + 1
-                        }
-                        AppOpModeEnforcer.Status.GRANTED -> {
-                            actionable++
-                            if (outcome.uidConflictFixed) uidConflictsFixed++
-                            breakdown["SYSTEM_EXEMPT_FROM_HIBERNATION"] =
-                                (breakdown["SYSTEM_EXEMPT_FROM_HIBERNATION"] ?: 0) + 1
-                        }
-                        AppOpModeEnforcer.Status.FAILED -> {
-                            failed++
-                            if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                                errors.add("${app.packageName} | SYSTEM_EXEMPT_FROM_HIBERNATION -> ${outcome.errorMessage}")
-                            }
-                        }
-                    }
                 }
 
-                onProgress(userId, index + 1, packages.size)
+                if (exemptHibernationOp != null) {
+                    metrics.record(
+                        outcome = context.appOps.ensureAllowed(exemptHibernationOp, app),
+                        packageName = app.packageName,
+                        opName = EXEMPT_FROM_HIBERNATION_KEY,
+                    )
+                }
             }
+        }
+    }
 
-            userResults.add(
-                StageUserMetrics(
-                    userId = userId,
-                    packagesEvaluated = packages.size,
-                    actionableCount = actionable,
-                    alreadyCleanCount = alreadyClean,
-                    uidConflictsFixedCount = uidConflictsFixed,
-                    expectedSkippedCount = expectedSkipped,
-                    failedCount = failed,
-                    breakdownByKey = breakdown,
-                    errorSamples = errors,
-                ),
-            )
+    /**
+     * Exempts a package from auto-revoke through the permission service and, when that leaves it unexempted,
+     * through the op behind it, whose MODE_IGNORED means "exempt". The outcome is what a fresh read reports.
+     */
+    private fun exemptFromAutoRevoke(
+        context: StageExecutionContext,
+        app: InstalledAppDescriptor,
+        userId: Int,
+        autoRevokeOp: Int?,
+        metrics: StageMetricsBuilder,
+    ) {
+        val subject = "${app.packageName} (auto-revoke)"
+        val exempted = metrics.read(subject) { permissionGateway.isAutoRevokeExempted(app.packageName, userId) }
+            ?: return
+        if (exempted) {
+            metrics.clean()
+            return
+        }
+        if (context.config.dryRun) {
+            metrics.actionable(AUTO_REVOKE_EXEMPT_KEY)
+            return
         }
 
-        return StageExecutionResult(
-            stageId = stageId,
-            dryRun = dryRun,
-            elapsedMs = (context.nowMs() - startMs).coerceAtLeast(0L),
-            perUserMetrics = userResults,
-        )
+        val problems = ArrayList<String>()
+        gatewayCall { permissionGateway.setAutoRevokeExempted(app.packageName, true, userId) }
+            .onSuccess { accepted -> if (!accepted) problems.add("the permission service declined") }
+            .onFailure { error -> problems.add(describeError(error)) }
+        var exemptedNow = metrics.read(subject) { permissionGateway.isAutoRevokeExempted(app.packageName, userId) }
+            ?: return
+        if (!exemptedNow && autoRevokeOp != null) {
+            gatewayCall { context.appOps.setPackageModeIgnored(autoRevokeOp, app) }
+                .onFailure { error -> problems.add(describeError(error)) }
+            exemptedNow = metrics.read(subject) { permissionGateway.isAutoRevokeExempted(app.packageName, userId) }
+                ?: return
+        }
+
+        if (exemptedNow) {
+            metrics.actionable(AUTO_REVOKE_EXEMPT_KEY)
+        } else {
+            val detail = if (problems.isEmpty()) "" else " (${problems.joinToString("; ")})"
+            metrics.fail("${app.packageName} (uid=${app.uid}) remained not auto-revoke exempted$detail")
+        }
+    }
+
+    /** Wakes a hibernating package and counts it once a fresh read shows it awake. */
+    private inline fun wakeIfHibernating(
+        subject: String,
+        key: String,
+        dryRun: Boolean,
+        metrics: StageMetricsBuilder,
+        isHibernating: () -> Boolean,
+        wake: () -> Unit,
+    ) {
+        val hibernating = metrics.read(subject, isHibernating) ?: return
+        if (!hibernating) return
+        if (dryRun) {
+            metrics.actionable(key)
+            return
+        }
+        if (!metrics.write(subject, wake)) return
+        val stillHibernating = metrics.read(subject, isHibernating) ?: return
+        if (stillHibernating) {
+            metrics.fail("$subject -> still hibernating after the change")
+        } else {
+            metrics.actionable(key)
+        }
+    }
+
+    companion object {
+        /** Breakdown key for packages that were or would be exempted from auto-revoke. */
+        const val AUTO_REVOKE_EXEMPT_KEY: String = "AUTO_REVOKE_EXEMPT"
+
+        /** Breakdown key for packages woken for one user. */
+        const val UNHIBERNATE_USER_KEY: String = "UNHIBERNATE_USER"
+
+        /** Breakdown key for packages woken device-wide. */
+        const val UNHIBERNATE_GLOBAL_KEY: String = "UNHIBERNATE_GLOBAL"
+
+        /** Breakdown key and op name of the hibernation exemption. */
+        const val EXEMPT_FROM_HIBERNATION_KEY: String = "SYSTEM_EXEMPT_FROM_HIBERNATION"
+
+        private const val SYSTEM_USER_ID: Int = 0
     }
 }

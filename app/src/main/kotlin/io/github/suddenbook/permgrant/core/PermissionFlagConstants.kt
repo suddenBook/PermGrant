@@ -40,6 +40,9 @@ object PermissionFlagConstants {
     /** Permission flag revoking a grant when next requested. */
     const val FLAG_PERMISSION_REVOKE_WHEN_REQUESTED: Int = 0x80
 
+    /** Permission flag marking a restricted permission that stays ungrantable until it is allowlisted. */
+    const val FLAG_PERMISSION_APPLY_RESTRICTION: Int = 0x4000
+
     /** Permission flag marking temporary single-session grant. */
     const val FLAG_PERMISSION_ONE_TIME: Int = 0x10000
 
@@ -85,9 +88,6 @@ object PermissionFlagConstants {
 
     /** Sentinel setting identifier probed against Enhanced Confirmation Mode. */
     const val ECM_PROBE_SETTING_ACCESSIBILITY: String = "android:bind_accessibility_service"
-
-    /** Maximum diagnostic failure lines retained per user per stage. */
-    const val MAX_ERROR_SAMPLES_PER_USER: Int = 30
 
     /** Default subprocess timeout protecting root shell fallback helpers from hangs. */
     const val PROCESS_TIMEOUT_SECONDS: Long = 15L

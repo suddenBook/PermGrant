@@ -14,9 +14,6 @@ class BinderDeviceIdleGatewayTest {
         val batches = ArrayList<List<String>>()
 
         fun getFullPowerWhitelist(): Array<String> = allowlist.toTypedArray()
-        fun addPowerSaveWhitelistApp(name: String) {
-            addPowerSaveWhitelistApps(listOf(name))
-        }
         fun addPowerSaveWhitelistApps(names: List<String>): Int {
             batches.add(names)
             val accepted = names.filter { it in installed }
@@ -28,7 +25,6 @@ class BinderDeviceIdleGatewayTest {
     @Suppress("unused")
     private class SyntheticSilentDeviceIdleController {
         fun getFullPowerWhitelist(): Array<String>? = null
-        fun addPowerSaveWhitelistApp(name: String) = Unit
         fun addPowerSaveWhitelistApps(names: List<String>): Int = 0
     }
 

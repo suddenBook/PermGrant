@@ -1,22 +1,25 @@
 package io.github.suddenbook.permgrant.root.engine
 
 import io.github.suddenbook.permgrant.core.PermissionFlagConstants
+import io.github.suddenbook.permgrant.core.UidClassifier
+import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
+import io.github.suddenbook.permgrant.model.ServiceComponentDescriptor
 import io.github.suddenbook.permgrant.model.StageExecutionResult
 import io.github.suddenbook.permgrant.model.StageId
-import io.github.suddenbook.permgrant.model.StageUserMetrics
-import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
 import io.github.suddenbook.permgrant.root.gateway.NotificationGateway
+import io.github.suddenbook.permgrant.root.gateway.NotificationPolicyAccess
 import io.github.suddenbook.permgrant.root.gateway.PackageGateway
-import java.util.TreeMap
 
 /**
  * Stage 4: Audits or grants NotificationListenerService access for installed listener components,
  * Do Not Disturb (Notification Policy) access for declaring packages, and sensitive-notification access.
+ *
+ * Grants are counted from what the platform reports afterwards, read once per user, and not from the fact that the
+ * call returned.
  */
 class NotificationAccessStage(
     private val packageGateway: PackageGateway,
     private val notificationGateway: NotificationGateway,
-    private val appOpsGateway: AppOpsGateway,
 ) : PermissionStage {
     override val stageId: StageId = StageId.NOTIFICATION_ACCESS
 
@@ -25,155 +28,153 @@ class NotificationAccessStage(
         context: StageExecutionContext,
         onProgress: (userId: Int, processed: Int, total: Int) -> Unit,
     ): StageExecutionResult {
-        val startMs = context.nowMs()
         val dryRun = context.config.dryRun
-        val receiveSensitiveOp = context.findOpCodeByName("RECEIVE_SENSITIVE_NOTIFICATIONS")
-        val userResults = ArrayList<StageUserMetrics>(context.userIds.size)
+        val receiveSensitiveOp = context.findOpCodeByName(RECEIVE_SENSITIVE_KEY)
+        // One read answers for every user, so it is kept across users and replaced only after a change.
+        var policyAccess: NotificationPolicyAccess? = null
 
-        for (userId in context.userIds) {
-            if (context.isCancelled()) break
-            val packages = context.packagesByUser[userId].orEmpty()
-            val scopedByName = packages.associateBy { it.packageName }
+        return context.runStage(stageId, onProgress) { pass ->
+            val metrics = pass.metrics
+            val userId = pass.userId
+            val listeners = readListeners(pass)
+            val enabledOwners = LinkedHashSet<InstalledAppDescriptor>()
+            val listenerGrants = ArrayList<Pair<InstalledAppDescriptor, ServiceComponentDescriptor>>()
+            val policyGrants = ArrayList<String>()
 
-            var actionable = 0
-            var alreadyClean = 0
-            var uidConflictsFixed = 0
-            var failed = 0
-            val breakdown = TreeMap<String, Int>()
-            val errors = ArrayList<String>()
-            val processedSensitivePackages = HashSet<String>()
-
-            val installedListeners = runCatching {
-                packageGateway.queryNotificationListenerServices(userId)
-            }.getOrDefault(emptyList()).filter { component -> component.packageName in scopedByName }
-
-            val enabledListeners = runCatching {
-                notificationGateway.getEnabledNotificationListeners(userId)
-            }.getOrDefault(emptySet())
-
-            val dndCandidates = packages.filter { app ->
-                PermissionFlagConstants.PERMISSION_ACCESS_NOTIFICATION_POLICY in app.requestedPermissions
+            if (policyAccess == null && pass.packages.any(::requestsPolicyAccess)) {
+                policyAccess = metrics.read("user $userId (DND access)") {
+                    notificationGateway.readNotificationPolicyAccess()
+                }
             }
-            val policyAccess = runCatching { notificationGateway.readNotificationPolicyAccess() }.getOrNull()
+            // Null after a failed read: the failure is counted above and DND access is left alone for this user.
+            val policyAccessBefore = policyAccess
 
-            val totalWork = (installedListeners.size + dndCandidates.size).coerceAtLeast(1)
-            var completedWork = 0
-
-            for (component in installedListeners) {
-                if (context.isCancelled()) break
-                val isEnabled = component in enabledListeners
-                if (isEnabled) {
-                    alreadyClean++
-                } else if (dryRun) {
-                    actionable++
-                    breakdown["NOTIFICATION_LISTENER"] = (breakdown["NOTIFICATION_LISTENER"] ?: 0) + 1
-                } else {
-                    runCatching {
-                        notificationGateway.setNotificationListenerAccessGranted(component, userId, true)
-                    }.onSuccess {
-                        actionable++
-                        breakdown["NOTIFICATION_LISTENER"] = (breakdown["NOTIFICATION_LISTENER"] ?: 0) + 1
-                    }.onFailure { err ->
-                        failed++
-                        if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                            errors.add("${component.flatten()} -> ${err.javaClass.simpleName}: ${err.message}")
+            pass.forEachPackage { app ->
+                for (component in listeners.byPackage[app.packageName].orEmpty()) {
+                    when {
+                        component in listeners.enabled -> {
+                            metrics.clean()
+                            enabledOwners.add(app)
+                        }
+                        dryRun -> {
+                            metrics.actionable(LISTENER_KEY)
+                            enabledOwners.add(app)
+                        }
+                        else -> {
+                            val written = metrics.write(component.flatten()) {
+                                notificationGateway.setNotificationListenerAccessGranted(component, userId, true)
+                            }
+                            if (written) listenerGrants.add(app to component)
                         }
                     }
                 }
 
-                if (receiveSensitiveOp != null && processedSensitivePackages.add(component.packageName)) {
-                    val ownerApp = scopedByName[component.packageName]
-                    if (ownerApp != null) {
-                        val sensitiveOutcome = AppOpModeEnforcer.ensureAllowed(
-                            appOpsGateway = appOpsGateway,
-                            opCode = receiveSensitiveOp,
-                            uid = ownerApp.uid,
-                            packageName = ownerApp.packageName,
-                            dedicatedUid = ownerApp.hasDedicatedUid,
-                            dryRun = dryRun,
-                        )
-                        when (sensitiveOutcome.status) {
-                            AppOpModeEnforcer.Status.ALREADY_ALLOWED -> alreadyClean++
-                            AppOpModeEnforcer.Status.WOULD_GRANT -> {
-                                actionable++
-                                breakdown["RECEIVE_SENSITIVE_NOTIFICATIONS"] =
-                                    (breakdown["RECEIVE_SENSITIVE_NOTIFICATIONS"] ?: 0) + 1
-                            }
-                            AppOpModeEnforcer.Status.GRANTED -> {
-                                actionable++
-                                if (sensitiveOutcome.uidConflictFixed) uidConflictsFixed++
-                                breakdown["RECEIVE_SENSITIVE_NOTIFICATIONS"] =
-                                    (breakdown["RECEIVE_SENSITIVE_NOTIFICATIONS"] ?: 0) + 1
-                            }
-                            AppOpModeEnforcer.Status.FAILED -> {
-                                failed++
-                                if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                                    errors.add(
-                                        "${ownerApp.packageName} | RECEIVE_SENSITIVE_NOTIFICATIONS -> " +
-                                            sensitiveOutcome.errorMessage,
-                                    )
-                                }
-                            }
+                if (policyAccessBefore == null || !requestsPolicyAccess(app)) return@forEachPackage
+                val subject = "${app.packageName} (DND)"
+                val granted = gatewayCall { policyAccessBefore.isGranted(app.packageName, userId) }
+                    .getOrElse { error ->
+                        metrics.fail(subject, error)
+                        return@forEachPackage
+                    }
+                when {
+                    granted == true -> metrics.clean()
+                    dryRun && granted == null -> metrics.skipped(DND_UNVERIFIABLE_KEY)
+                    dryRun -> metrics.actionable(DND_KEY)
+                    else -> {
+                        val written = metrics.write(subject) {
+                            notificationGateway.setNotificationPolicyAccessGranted(app.packageName, userId, true)
                         }
+                        if (written) policyGrants.add(app.packageName)
                     }
                 }
-
-                completedWork++
-                onProgress(userId, completedWork, totalWork)
             }
 
-            for (app in dndCandidates) {
-                if (context.isCancelled()) break
-                val hasPolicyAccess = runCatching {
-                    policyAccess?.isGranted(app.packageName, userId) == true
-                }.getOrDefault(false)
-
-                if (hasPolicyAccess) {
-                    alreadyClean++
-                } else if (dryRun) {
-                    actionable++
-                    breakdown["DND_POLICY_ACCESS"] = (breakdown["DND_POLICY_ACCESS"] ?: 0) + 1
-                } else {
-                    runCatching {
-                        notificationGateway.setNotificationPolicyAccessGranted(app.packageName, userId, true)
-                    }.onSuccess {
-                        actionable++
-                        breakdown["DND_POLICY_ACCESS"] = (breakdown["DND_POLICY_ACCESS"] ?: 0) + 1
-                    }.onFailure { err ->
-                        failed++
-                        if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                            errors.add("${app.packageName} (DND) -> ${err.javaClass.simpleName}: ${err.message}")
+            if (listenerGrants.isNotEmpty()) {
+                val reread = gatewayCall { notificationGateway.getEnabledNotificationListeners(userId) }
+                val enabledNow = reread.getOrNull()
+                val rereadError = reread.exceptionOrNull()
+                for ((app, component) in listenerGrants) {
+                    when {
+                        rereadError != null -> metrics.fail("${component.flatten()} (grant not verified)", rereadError)
+                        enabledNow != null && component in enabledNow -> {
+                            metrics.actionable(LISTENER_KEY)
+                            enabledOwners.add(app)
                         }
+                        else -> metrics.fail("${component.flatten()} -> still not enabled after the grant")
                     }
                 }
-
-                completedWork++
-                onProgress(userId, completedWork, totalWork)
             }
 
-            if (installedListeners.isEmpty() && dndCandidates.isEmpty()) {
-                onProgress(userId, 1, 1)
+            if (receiveSensitiveOp != null) {
+                for (owner in enabledOwners) {
+                    if (context.shouldStop()) break
+                    if (!UidClassifier.isAppUid(owner.uid)) continue
+                    metrics.record(
+                        outcome = context.appOps.ensureAllowed(receiveSensitiveOp, owner),
+                        packageName = owner.packageName,
+                        opName = RECEIVE_SENSITIVE_KEY,
+                    )
+                }
             }
 
-            userResults.add(
-                StageUserMetrics(
-                    userId = userId,
-                    packagesEvaluated = packages.size,
-                    actionableCount = actionable,
-                    alreadyCleanCount = alreadyClean,
-                    uidConflictsFixedCount = uidConflictsFixed,
-                    failedCount = failed,
-                    breakdownByKey = breakdown,
-                    errorSamples = errors,
-                ),
-            )
+            if (policyGrants.isNotEmpty()) {
+                val reread = gatewayCall { notificationGateway.readNotificationPolicyAccess() }
+                reread.getOrNull()?.let { policyAccess = it }
+                for (packageName in policyGrants) {
+                    val subject = "$packageName (DND)"
+                    // A read-back that fails leaves the grant unverified, which is a failure of that grant.
+                    val granted = gatewayCall { reread.getOrThrow().isGranted(packageName, userId) }
+                        .getOrElse { error ->
+                            metrics.fail("$subject (grant not verified)", error)
+                            continue
+                        }
+                    when (granted) {
+                        true -> metrics.actionable(DND_KEY)
+                        false -> metrics.fail("$subject -> access still not granted after the change")
+                        null -> metrics.actionable(DND_UNVERIFIED_KEY)
+                    }
+                }
+            }
         }
+    }
 
-        return StageExecutionResult(
-            stageId = stageId,
-            dryRun = dryRun,
-            elapsedMs = (context.nowMs() - startMs).coerceAtLeast(0L),
-            perUserMetrics = userResults,
-        )
+    private class Listeners(
+        val byPackage: Map<String, List<ServiceComponentDescriptor>>,
+        val enabled: Set<ServiceComponentDescriptor>,
+    )
+
+    /**
+     * Reads which listener services the user's scoped packages have and which are enabled. When either query fails,
+     * the failure is counted and no listener is audited, because a missing answer says nothing about any of them.
+     */
+    private fun readListeners(pass: StageUserPass): Listeners {
+        val nothing = Listeners(emptyMap(), emptySet())
+        val installed = pass.metrics.read("user ${pass.userId} (listener services)") {
+            packageGateway.queryNotificationListenerServices(pass.userId)
+        } ?: return nothing
+        val enabled = pass.metrics.read("user ${pass.userId} (enabled listeners)") {
+            notificationGateway.getEnabledNotificationListeners(pass.userId)
+        } ?: return nothing
+        return Listeners(installed.groupBy { it.packageName }, enabled)
+    }
+
+    private fun requestsPolicyAccess(app: InstalledAppDescriptor): Boolean =
+        PermissionFlagConstants.PERMISSION_ACCESS_NOTIFICATION_POLICY in app.requestedPermissions
+
+    companion object {
+        /** Breakdown key for listener components that were or would be enabled. */
+        const val LISTENER_KEY: String = "NOTIFICATION_LISTENER"
+
+        /** Breakdown key and op name for sensitive-notification access of listener owners. */
+        const val RECEIVE_SENSITIVE_KEY: String = "RECEIVE_SENSITIVE_NOTIFICATIONS"
+
+        /** Breakdown key for DND access that was or would be granted. */
+        const val DND_KEY: String = "DND_POLICY_ACCESS"
+
+        /** Breakdown key for DND access an audit cannot judge, because the platform hides that user's state. */
+        const val DND_UNVERIFIABLE_KEY: String = "DND_UNVERIFIABLE"
+
+        /** Breakdown key for DND access that was granted without a way to read the result back. */
+        const val DND_UNVERIFIED_KEY: String = "DND_POLICY_ACCESS_UNVERIFIED"
     }
 }

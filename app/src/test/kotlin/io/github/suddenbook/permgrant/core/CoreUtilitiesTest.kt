@@ -1,5 +1,6 @@
 package io.github.suddenbook.permgrant.core
 
+import io.github.suddenbook.permgrant.model.AppOpDescriptor
 import io.github.suddenbook.permgrant.model.BatchRunReport
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
 import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
@@ -161,5 +162,57 @@ class CoreUtilitiesTest {
         assertTrue(text.contains("allowlisted=1"))
         assertTrue(text.contains("flagsCleared=2"))
         assertTrue(text.contains("ERR: com.bad | perm -> SecurityException"))
+        assertFalse(text.contains("Status:"))
+    }
+
+    @Test
+    fun marksAnAbortedOrCancelledRunInTheReportText() {
+        val finished = BatchRunReport(
+            timestampEpochMs = 1_700_000_000_000L,
+            dryRun = false,
+            cancelled = false,
+            totalElapsedMs = 10L,
+            userIds = listOf(0),
+            stageResults = emptyList(),
+            appOpsFlushed = false,
+        )
+
+        val aborted = formatBatchRunReportText(finished.copy(aborted = true))
+        assertTrue(aborted.lines().any { it.startsWith("Status: ABORTED") })
+        assertFalse(aborted.contains("Status: CANCELLED"))
+
+        val cancelled = formatBatchRunReportText(finished.copy(cancelled = true))
+        assertTrue(cancelled.lines().contains("Status: CANCELLED"))
+        assertFalse(cancelled.contains("ABORTED"))
+    }
+
+    @Test
+    fun derivesFromAPermissionOnlyTheCanonicalOpOfARuntimePermission() {
+        val catalog = listOf(
+            AppOpDescriptor(0, "COARSE_LOCATION", "", "android.permission.ACCESS_COARSE_LOCATION", 0, 0, true),
+            AppOpDescriptor(10, "WIFI_SCAN", "", "android.permission.ACCESS_WIFI_STATE", 0, 0, false),
+            AppOpDescriptor(14, "READ_SMS", "", "android.permission.READ_SMS", 0, 14, true),
+            AppOpDescriptor(21, "READ_ICC_SMS", "", "android.permission.READ_SMS", 0, 14, false),
+            AppOpDescriptor(24, "SYSTEM_ALERT_WINDOW", "", "android.permission.SYSTEM_ALERT_WINDOW", 3, 24, true),
+            AppOpDescriptor(63, "RUN_IN_BACKGROUND", "", null, 0, 63, false),
+        )
+        val runtimePermissions = setOf("android.permission.ACCESS_COARSE_LOCATION", "android.permission.READ_SMS")
+        val asked = ArrayList<String>()
+
+        val derived = resolvePermissionDerivedOps(catalog) { permission ->
+            asked.add(permission)
+            permission in runtimePermissions
+        }
+
+        assertEquals(setOf(0, 14), derived)
+        // Only canonical ops are worth a lookup.
+        assertEquals(
+            listOf(
+                "android.permission.ACCESS_COARSE_LOCATION",
+                "android.permission.READ_SMS",
+                "android.permission.SYSTEM_ALERT_WINDOW",
+            ),
+            asked,
+        )
     }
 }

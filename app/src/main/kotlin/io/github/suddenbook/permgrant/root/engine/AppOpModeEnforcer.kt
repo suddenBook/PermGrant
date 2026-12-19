@@ -1,86 +1,102 @@
 package io.github.suddenbook.permgrant.root.engine
 
 import io.github.suddenbook.permgrant.core.PermissionFlagConstants
+import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
 import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
 
 /**
- * Reusable single-op AppOps enforcer supporting dry-run audit and dedicated-UID conflict recovery.
+ * One run's access to AppOps modes. It audits or enforces MODE_ALLOWED and writes nothing but ALLOWED on the way
+ * there, because an intermediate DEFAULT, IGNORED or ERRORED can get the app killed or its permissions flagged as
+ * revoked. Ops whose mode follows a runtime permission are never written at all, and nothing is written in an audit.
  */
-object AppOpModeEnforcer {
-    /** Outcome returned after auditing or enforcing MODE_ALLOWED on one package AppOp. */
+class AppOpModeEnforcer(
+    private val appOpsGateway: AppOpsGateway,
+    private val dryRun: Boolean,
+    private val followsPermission: (opCode: Int) -> Boolean,
+) {
+    /** What an audit or an enforcement found or did for one op of one package. */
     data class Outcome(
         val status: Status,
         val uidConflictFixed: Boolean = false,
-        val finalMode: Int = PermissionFlagConstants.MODE_ALLOWED,
+        val lastMode: Int? = null,
         val errorMessage: String? = null,
     )
 
-    /** Result state produced by [ensureAllowed]. */
+    /** Result state of an [Outcome]. */
     enum class Status {
         ALREADY_ALLOWED,
         WOULD_GRANT,
         GRANTED,
+        FOLLOWS_PERMISSION,
         FAILED,
     }
 
-    /** Ensures an AppOp evaluates to MODE_ALLOWED, resolving blocking UID modes on dedicated UIDs. */
-    fun ensureAllowed(
-        appOpsGateway: AppOpsGateway,
+    /** Ensures an op evaluates to MODE_ALLOWED for an app, or reports why it is left as it is. */
+    fun ensureAllowed(opCode: Int, app: InstalledAppDescriptor): Outcome {
+        val current = gatewayCall { currentMode(opCode, app) }.getOrElse { error ->
+            return Outcome(Status.FAILED, errorMessage = "mode could not be read: ${describeError(error)}")
+        }
+        if (current == PermissionFlagConstants.MODE_ALLOWED) return Outcome(Status.ALREADY_ALLOWED, lastMode = current)
+        if (followsPermission(opCode)) return Outcome(Status.FOLLOWS_PERMISSION, lastMode = current)
+        return grant(opCode, app, current) { mode -> mode == PermissionFlagConstants.MODE_ALLOWED }
+    }
+
+    /**
+     * Brings back an op that a stale mode blocks although the op is allowed by default. Foreground-only access
+     * counts as restored, because that is how the platform expresses some grants.
+     */
+    fun restoreAllowed(opCode: Int, app: InstalledAppDescriptor): Outcome {
+        if (followsPermission(opCode)) return Outcome(Status.FOLLOWS_PERMISSION)
+        return grant(opCode, app, modeBefore = null) { mode ->
+            mode == PermissionFlagConstants.MODE_ALLOWED || mode == PermissionFlagConstants.MODE_FOREGROUND
+        }
+    }
+
+    /** Reads the mode an op currently evaluates to for an app. */
+    fun currentMode(opCode: Int, app: InstalledAppDescriptor): Int =
+        appOpsGateway.checkOperationRaw(opCode, app.uid, app.packageName)
+
+    /**
+     * Sets MODE_IGNORED at package level. Only an op with inverted meaning, where being ignored is the goal, has
+     * any business here.
+     */
+    fun setPackageModeIgnored(opCode: Int, app: InstalledAppDescriptor) {
+        check(!dryRun) { "an audit must not write AppOps modes" }
+        check(!followsPermission(opCode)) { "op $opCode follows a runtime permission and must not be written" }
+        appOpsGateway.setMode(opCode, app.uid, app.packageName, PermissionFlagConstants.MODE_IGNORED)
+    }
+
+    private inline fun grant(
         opCode: Int,
-        uid: Int,
-        packageName: String,
-        dedicatedUid: Boolean,
-        dryRun: Boolean,
+        app: InstalledAppDescriptor,
+        modeBefore: Int?,
+        isSatisfied: (mode: Int) -> Boolean,
     ): Outcome {
-        val currentMode = runCatching {
-            appOpsGateway.checkOperationRaw(opCode, uid, packageName)
+        if (dryRun) return Outcome(Status.WOULD_GRANT, lastMode = modeBefore)
+
+        var uidModeWritten = false
+        val mode = gatewayCall {
+            appOpsGateway.setMode(opCode, app.uid, app.packageName, PermissionFlagConstants.MODE_ALLOWED)
+            var readBack = currentMode(opCode, app)
+            if (!isSatisfied(readBack) && app.hasDedicatedUid) {
+                appOpsGateway.setUidMode(opCode, app.uid, PermissionFlagConstants.MODE_ALLOWED)
+                uidModeWritten = true
+                readBack = currentMode(opCode, app)
+            }
+            readBack
         }.getOrElse { error ->
-            return Outcome(
-                status = Status.FAILED,
-                finalMode = -1,
-                errorMessage = "checkOperationRaw failed: ${error.javaClass.simpleName}: ${error.message}",
-            )
+            return Outcome(Status.FAILED, lastMode = modeBefore, errorMessage = describeError(error))
         }
 
-        if (currentMode == PermissionFlagConstants.MODE_ALLOWED) {
-            return Outcome(status = Status.ALREADY_ALLOWED, finalMode = currentMode)
+        if (isSatisfied(mode)) {
+            return Outcome(Status.GRANTED, uidConflictFixed = uidModeWritten, lastMode = mode)
         }
-        if (dryRun) {
-            return Outcome(status = Status.WOULD_GRANT, finalMode = currentMode)
-        }
-
-        return try {
-            appOpsGateway.setMode(opCode, uid, packageName, PermissionFlagConstants.MODE_ALLOWED)
-            var afterMode = appOpsGateway.checkOperationRaw(opCode, uid, packageName)
-            var uidFixed = false
-
-            if (afterMode != PermissionFlagConstants.MODE_ALLOWED && dedicatedUid) {
-                appOpsGateway.setUidMode(opCode, uid, PermissionFlagConstants.MODE_DEFAULT)
-                afterMode = appOpsGateway.checkOperationRaw(opCode, uid, packageName)
-                if (afterMode != PermissionFlagConstants.MODE_ALLOWED) {
-                    appOpsGateway.setUidMode(opCode, uid, PermissionFlagConstants.MODE_ALLOWED)
-                    afterMode = appOpsGateway.checkOperationRaw(opCode, uid, packageName)
-                }
-                if (afterMode == PermissionFlagConstants.MODE_ALLOWED) {
-                    uidFixed = true
-                }
-            }
-
-            if (afterMode == PermissionFlagConstants.MODE_ALLOWED) {
-                Outcome(status = Status.GRANTED, uidConflictFixed = uidFixed, finalMode = afterMode)
-            } else {
-                Outcome(
-                    status = Status.FAILED,
-                    finalMode = afterMode,
-                    errorMessage = "mode remained $afterMode (dedicatedUid=$dedicatedUid)",
-                )
-            }
-        } catch (t: Throwable) {
-            Outcome(
-                status = Status.FAILED,
-                finalMode = currentMode,
-                errorMessage = "${t.javaClass.simpleName}: ${t.message}",
-            )
-        }
+        val uidNote = if (app.hasDedicatedUid) "" else "; the uid is shared, so its uid-level mode was left alone"
+        return Outcome(
+            status = Status.FAILED,
+            lastMode = mode,
+            errorMessage = "mode stayed at $mode after writing ALLOWED; a user restriction or suspension may be " +
+                "forcing it$uidNote",
+        )
     }
 }

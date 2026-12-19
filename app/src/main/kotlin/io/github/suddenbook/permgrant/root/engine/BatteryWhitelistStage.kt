@@ -1,23 +1,18 @@
 package io.github.suddenbook.permgrant.root.engine
 
-import io.github.suddenbook.permgrant.core.PermissionFlagConstants
 import io.github.suddenbook.permgrant.core.UidClassifier
 import io.github.suddenbook.permgrant.model.StageExecutionResult
 import io.github.suddenbook.permgrant.model.StageId
-import io.github.suddenbook.permgrant.model.StageUserMetrics
-import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
 import io.github.suddenbook.permgrant.root.gateway.DeviceIdleGateway
-import io.github.suddenbook.permgrant.root.gateway.PackageGateway
-import java.util.TreeMap
 
 /**
  * Stage 8 (opt-in): Adds scoped packages to the permanent DeviceIdle Doze whitelist and enforces
  * SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS AppOp where available.
+ *
+ * The whitelist is one list for the whole device, so a package is settled once, in the first user that has it.
  */
 class BatteryWhitelistStage(
-    private val packageGateway: PackageGateway,
     private val deviceIdleGateway: DeviceIdleGateway,
-    private val appOpsGateway: AppOpsGateway,
 ) : PermissionStage {
     override val stageId: StageId = StageId.BATTERY_WHITELIST
 
@@ -26,139 +21,79 @@ class BatteryWhitelistStage(
         context: StageExecutionContext,
         onProgress: (userId: Int, processed: Int, total: Int) -> Unit,
     ): StageExecutionResult {
-        val startMs = context.nowMs()
         val dryRun = context.config.dryRun
-        val powerExemptOp = context.findOpCodeByName("SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS")
-        val initialWhitelist = runCatching { deviceIdleGateway.getFullPowerWhitelist() }
-            .getOrDefault(emptySet())
-        val confirmedWhitelist = HashSet<String>(initialWhitelist)
-        val dryRunAccountedGlobal = HashSet<String>(initialWhitelist)
-        val userResults = ArrayList<StageUserMetrics>(context.userIds.size)
+        val powerExemptOp = context.findOpCodeByName(POWER_EXEMPT_KEY)
+        val settledPackages = HashSet<String>()
+        var whitelistRead = false
+        var whitelist: Set<String>? = null
 
-        for (userId in context.userIds) {
-            if (context.isCancelled()) break
-            val packages = context.packagesByUser[userId].orEmpty()
-            var actionable = 0
-            var alreadyClean = 0
-            var uidConflictsFixed = 0
-            var expectedSkipped = 0
-            var failed = 0
-            val breakdown = TreeMap<String, Int>()
-            val errors = ArrayList<String>()
-            val pendingWhitelistBatch = LinkedHashSet<String>()
-
-            if (packages.isEmpty()) {
-                onProgress(userId, 1, 1)
+        return context.runStage(stageId, onProgress) { pass ->
+            val metrics = pass.metrics
+            // Read once per run. When the read fails, the whitelist part is skipped and the op part still runs.
+            if (!whitelistRead) {
+                whitelistRead = true
+                whitelist = metrics.read("deviceidle whitelist") { deviceIdleGateway.getFullPowerWhitelist() }
             }
+            val listed = whitelist
+            val pending = ArrayList<String>()
 
-            packages.forEachIndexed { index, app ->
-                if (context.isCancelled()) return@forEachIndexed
+            pass.forEachPackage { app ->
                 if (!UidClassifier.isAppUid(app.uid)) {
-                    expectedSkipped++
-                    onProgress(userId, index + 1, packages.size)
-                    return@forEachIndexed
+                    metrics.skipped()
+                    return@forEachPackage
                 }
-
-                if (app.packageName in confirmedWhitelist) {
-                    alreadyClean++
-                } else if (dryRun) {
-                    if (dryRunAccountedGlobal.add(app.packageName)) {
-                        actionable++
-                        breakdown["DEVICEIDLE_WHITELIST"] = (breakdown["DEVICEIDLE_WHITELIST"] ?: 0) + 1
-                    } else {
-                        alreadyClean++
+                if (listed != null && settledPackages.add(app.packageName)) {
+                    when {
+                        app.packageName in listed -> metrics.clean()
+                        dryRun -> metrics.actionable(WHITELIST_KEY)
+                        else -> pending.add(app.packageName)
                     }
-                } else {
-                    pendingWhitelistBatch.add(app.packageName)
                 }
-
                 if (powerExemptOp != null) {
-                    val outcome = AppOpModeEnforcer.ensureAllowed(
-                        appOpsGateway = appOpsGateway,
-                        opCode = powerExemptOp,
-                        uid = app.uid,
-                        packageName = app.packageName,
-                        dedicatedUid = app.hasDedicatedUid,
-                        dryRun = dryRun,
-                    )
-                    when (outcome.status) {
-                        AppOpModeEnforcer.Status.ALREADY_ALLOWED -> alreadyClean++
-                        AppOpModeEnforcer.Status.WOULD_GRANT -> {
-                            actionable++
-                            breakdown["SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS"] =
-                                (breakdown["SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS"] ?: 0) + 1
-                        }
-                        AppOpModeEnforcer.Status.GRANTED -> {
-                            actionable++
-                            if (outcome.uidConflictFixed) uidConflictsFixed++
-                            breakdown["SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS"] =
-                                (breakdown["SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS"] ?: 0) + 1
-                        }
-                        AppOpModeEnforcer.Status.FAILED -> {
-                            failed++
-                            if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                                errors.add("${app.packageName} | POWER_EXEMPT -> ${outcome.errorMessage}")
-                            }
-                        }
-                    }
-                }
-
-                onProgress(userId, index + 1, packages.size)
-            }
-
-            if (!dryRun && pendingWhitelistBatch.isNotEmpty() && !context.isCancelled()) {
-                val batchList = pendingWhitelistBatch.toList()
-                runCatching {
-                    batchList.chunked(WHITELIST_CHUNK_SIZE).forEach { chunk ->
-                        deviceIdleGateway.addPowerSaveWhitelistApps(chunk)
-                    }
-                    confirmedWhitelist.addAll(batchList)
-                    actionable += batchList.size
-                    breakdown["DEVICEIDLE_WHITELIST"] =
-                        (breakdown["DEVICEIDLE_WHITELIST"] ?: 0) + batchList.size
-                }.onFailure { batchErr ->
-                    // Fall back to individual additions so one invalid package never fails the entire batch.
-                    for (pkg in batchList) {
-                        if (context.isCancelled()) break
-                        runCatching {
-                            deviceIdleGateway.addPowerSaveWhitelistApp(pkg)
-                            confirmedWhitelist.add(pkg)
-                            actionable++
-                            breakdown["DEVICEIDLE_WHITELIST"] = (breakdown["DEVICEIDLE_WHITELIST"] ?: 0) + 1
-                        }.onFailure { singleErr ->
-                            failed++
-                            if (errors.size < PermissionFlagConstants.MAX_ERROR_SAMPLES_PER_USER) {
-                                errors.add("$pkg (deviceidle) -> ${singleErr.javaClass.simpleName}: ${singleErr.message ?: batchErr.message}")
-                            }
-                        }
-                    }
+                    metrics.record(context.appOps.ensureAllowed(powerExemptOp, app), app.packageName, POWER_EXEMPT_KEY)
                 }
             }
 
-            userResults.add(
-                StageUserMetrics(
-                    userId = userId,
-                    packagesEvaluated = packages.size,
-                    actionableCount = actionable,
-                    alreadyCleanCount = alreadyClean,
-                    uidConflictsFixedCount = uidConflictsFixed,
-                    expectedSkippedCount = expectedSkipped,
-                    failedCount = failed,
-                    breakdownByKey = breakdown,
-                    errorSamples = errors,
-                ),
-            )
+            if (pending.isNotEmpty() && !context.shouldStop()) {
+                submitAndVerify(pending, metrics)
+            }
         }
+    }
 
-        return StageExecutionResult(
-            stageId = stageId,
-            dryRun = dryRun,
-            elapsedMs = (context.nowMs() - startMs).coerceAtLeast(0L),
-            perUserMetrics = userResults,
-        )
+    /**
+     * Submits the packages in chunks, then reads the whitelist back once. The platform skips names it does not
+     * know without an error, so only a package that shows up on the list counts as added.
+     */
+    private fun submitAndVerify(pending: List<String>, metrics: StageMetricsBuilder) {
+        val problems = ArrayList<String>()
+        var accepted = 0
+        for (chunk in pending.chunked(WHITELIST_CHUNK_SIZE)) {
+            gatewayCall { deviceIdleGateway.addPowerSaveWhitelistApps(chunk) }
+                .onSuccess { count -> accepted += count }
+                .onFailure { error -> problems.add(describeError(error)) }
+        }
+        val listedNow = gatewayCall { deviceIdleGateway.getFullPowerWhitelist() }
+            .onFailure { error -> problems.add("read-back failed: ${describeError(error)}") }
+            .getOrNull()
+
+        val detail = "the platform accepted $accepted of ${pending.size} names" +
+            if (problems.isEmpty()) "" else "; ${problems.joinToString("; ")}"
+        for (packageName in pending) {
+            if (listedNow != null && packageName in listedNow) {
+                metrics.actionable(WHITELIST_KEY)
+            } else {
+                metrics.fail("$packageName (deviceidle) -> not on the whitelist after the add ($detail)")
+            }
+        }
     }
 
     companion object {
+        /** Breakdown key for packages that were or would be added to the power-save whitelist. */
+        const val WHITELIST_KEY: String = "DEVICEIDLE_WHITELIST"
+
+        /** Breakdown key and op name of the power restriction exemption. */
+        const val POWER_EXEMPT_KEY: String = "SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS"
+
         /** Keeps one Binder transaction small however many packages are pending. */
         private const val WHITELIST_CHUNK_SIZE: Int = 100
     }
