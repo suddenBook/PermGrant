@@ -8,7 +8,7 @@ Thank you for contributing to PermGrant! Please follow these engineering convent
    - Keep every Kotlin file in `app/src/` atomic and focused on a single primary class, interface, stage, gateway, composable component, or helper function.
    - Avoid multi-purpose `Utils.kt` or kitchen-sink files.
 2. **Reuse Instead of Rebuild**
-   - Before adding new reflection, UID, scope-filtering, or AppOps logic, check `io.github.permgrant.core` and `io.github.permgrant.root.binder.common`.
+   - Before adding new reflection, UID, scope-filtering, or AppOps logic, check `io.github.suddenbook.permgrant.core` and `io.github.suddenbook.permgrant.root.binder.common`.
    - Extract repeated behavior across stages or screens into single-purpose reusable modules.
 3. **Structured Function KDoc Headers**
    - Every public and internal function opens with a KDoc comment containing:

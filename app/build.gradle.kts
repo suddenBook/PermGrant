@@ -23,7 +23,7 @@ val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
 
 android {
-    namespace = "io.github.permgrant"
+    namespace = "io.github.suddenbook.permgrant"
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -31,7 +31,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.permgrant"
+        applicationId = "io.github.suddenbook.permgrant"
         minSdk = 33
         targetSdk = 37
         versionCode = resolvedVersionCode

@@ -2,7 +2,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-**PermGrant** (`io.github.permgrant`) is an OEM-agnostic, root-powered Android application (`Android 13–17+`, API `33–37+`) that audits and batch-configures app permissions across every active Android user profile in a single run via direct SystemServer Binder IPC.
+**PermGrant** (`io.github.suddenbook.permgrant`) is an OEM-agnostic, root-powered Android application (`Android 13–17+`, API `33–37+`) that audits and batch-configures app permissions across every active Android user profile in a single run via direct SystemServer Binder IPC.
 
 Instead of forking thousands of fragile shell commands (`pm grant`, `cmd appops set`), PermGrant executes inside a privileged `uid=0` `libsu` `RootService` with `AndroidHiddenApiBypass` and cross-version adaptive reflection, then flushes AppOps to disk (`cmd appops write-settings`) so changes survive reboots.
 
