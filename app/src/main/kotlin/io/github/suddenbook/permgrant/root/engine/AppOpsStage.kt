@@ -22,13 +22,7 @@ class AppOpsStage(
 ) : PermissionStage {
     override val stageId: StageId = StageId.APP_OPS
 
-    /**
-     * Executes AppOps auditing or enforcement across every targeted user profile.
-     *
-     * @param context Shared execution context containing dynamically discovered AppOps (shape: scalar StageExecutionContext, units: execution context).
-     * @param onProgress Progress callback invoked per package (shape: function (Int, Int, Int) -> Unit, units: progress event).
-     * @return Per-user AppOps metrics and per-op breakdown (shape: scalar StageExecutionResult, units: stage result).
-     */
+    /** Executes AppOps auditing or enforcement across every targeted user profile. */
     override fun execute(
         context: StageExecutionContext,
         onProgress: (userId: Int, processed: Int, total: Int) -> Unit,
@@ -200,15 +194,7 @@ class AppOpsStage(
         )
     }
 
-    /**
-     * Pre-computes deduplicated candidate undeclared AppOps governed by the safety tier toggles.
-     *
-     * @param catalog Full discovered AppOps list (shape: [N] AppOpDescriptor, units: op catalog).
-     * @param classified Safety tier mapping for each descriptor (shape: map of AppOpDescriptor -> AppOpSafetyTier, units: tier map).
-     * @param includeUndeclared Whether safe undeclared ops are enabled (shape: scalar Boolean, units: flag).
-     * @param includeHazardous Whether opt-in hazardous ops are enabled (shape: scalar Boolean, units: flag).
-     * @return Deduplicated candidate ops ordered by opCode (shape: [K] AppOpDescriptor, units: target ops).
-     */
+    /** Pre-computes deduplicated candidate undeclared AppOps governed by the safety tier toggles. */
     private fun buildUndeclaredCandidateOps(
         catalog: List<AppOpDescriptor>,
         classified: Map<AppOpDescriptor, AppOpSafetyTier>,
@@ -235,18 +221,7 @@ class AppOpsStage(
 
     private enum class NormalOpResult { CLEAN, FIXED_OR_PENDING, SKIPPED }
 
-    /**
-     * Resets a stale MODE_IGNORED or MODE_ERRORED override on a normal/runtime op when its permission is granted.
-     *
-     * @param opCode Numeric AppOpsManager operation code (shape: scalar Int, units: AppOp code).
-     * @param perm Backing Android permission name (shape: scalar String, units: permission identifier).
-     * @param switchPerm Backing permission of the canonical switchOp if different from [perm] (shape: nullable scalar String, units: permission identifier).
-     * @param uid Effective multi-user Linux UID (shape: scalar Int, units: Android UID).
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @param dryRun True to audit without mutating state (shape: scalar Boolean, units: flag).
-     * @return Resolution category for the normal op (shape: scalar NormalOpResult, units: outcome enum).
-     */
+    /** Resets a stale MODE_IGNORED or MODE_ERRORED override on a normal/runtime op when its permission is granted. */
     private fun fixStaleNormalOp(
         opCode: Int,
         perm: String,

@@ -13,13 +13,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.suddenbook.permgrant.ui.state.ExclusionAppItem
 
-/**
- * Renders one installed package row with a merged Checkbox controlling batch exclusion.
- *
- * @param item Display model for the installed package (shape: scalar ExclusionAppItem, units: UI row).
- * @param onToggle Callback toggling exclusion for this package (shape: function () -> Unit, units: UI callback).
- * @param modifier Optional Compose modifier (shape: scalar Modifier, units: layout modifier).
- */
+/** Renders one installed package row with a merged Checkbox controlling batch exclusion. */
 @Composable
 fun ExclusionAppRow(
     item: ExclusionAppItem,

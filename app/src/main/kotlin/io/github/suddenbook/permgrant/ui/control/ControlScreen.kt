@@ -16,25 +16,7 @@ import io.github.suddenbook.permgrant.model.StageId
 import io.github.suddenbook.permgrant.ui.state.PermGrantUiState
 import io.github.suddenbook.permgrant.ui.state.RootConnectionState
 
-/**
- * Primary Control tab hosting root status, Grant All / Audit CTAs, scope chips, and 8 stage toggles.
- *
- * @param uiState Current immutable PermGrant UI state snapshot (shape: scalar PermGrantUiState, units: UI state).
- * @param contentPadding Scaffold inner padding applied as LazyColumn contentPadding (shape: scalar PaddingValues, units: dp).
- * @param onRetryRoot Callback re-checking root connection (shape: function () -> Unit, units: UI callback).
- * @param onGrantAll Callback launching mutating Grant All run (shape: function () -> Unit, units: UI callback).
- * @param onAudit Callback launching read-only Audit run (shape: function () -> Unit, units: UI callback).
- * @param onCancelRun Callback cancelling active run (shape: function () -> Unit, units: UI callback).
- * @param onToggleThirdParty Callback toggling third-party scope (shape: function () -> Unit, units: UI callback).
- * @param onToggleSystem Callback toggling system scope (shape: function () -> Unit, units: UI callback).
- * @param onToggleAllUsers Callback toggling multi-user scope (shape: function () -> Unit, units: UI callback).
- * @param onToggleStage Callback toggling one of the 8 stages (shape: function (StageId, Boolean) -> Unit, units: UI callback).
- * @param onToggleUndeclaredAppOps Callback toggling safe undeclared AppOps (shape: function (Boolean) -> Unit, units: UI callback).
- * @param onRequestHazardousAppOps Callback requesting hazardous AppOps override (shape: function (Boolean) -> Unit, units: UI callback).
- * @param onConfirmHazardousOps Callback confirming hazardous AppOps dialog (shape: function () -> Unit, units: UI callback).
- * @param onDismissHazardousOps Callback dismissing hazardous AppOps dialog (shape: function () -> Unit, units: UI callback).
- * @param modifier Optional Compose modifier (shape: scalar Modifier, units: layout modifier).
- */
+/** Primary Control tab hosting root status, Grant All / Audit CTAs, scope chips, and 8 stage toggles. */
 @Composable
 fun ControlScreen(
     uiState: PermGrantUiState,

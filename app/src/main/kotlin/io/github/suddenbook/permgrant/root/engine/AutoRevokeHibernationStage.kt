@@ -24,13 +24,7 @@ class AutoRevokeHibernationStage(
 ) : PermissionStage {
     override val stageId: StageId = StageId.AUTO_REVOKE_HIBERNATION
 
-    /**
-     * Audits or disables unused-app permission revocation and hibernation across targeted users.
-     *
-     * @param context Shared execution context with scoped packages and AppOps lookup (shape: scalar StageExecutionContext, units: execution context).
-     * @param onProgress Progress callback invoked per package (shape: function (Int, Int, Int) -> Unit, units: progress event).
-     * @return Per-user auto-revoke and hibernation metrics (shape: scalar StageExecutionResult, units: stage result).
-     */
+    /** Audits or disables unused-app permission revocation and hibernation across targeted users. */
     override fun execute(
         context: StageExecutionContext,
         onProgress: (userId: Int, processed: Int, total: Int) -> Unit,

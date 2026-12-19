@@ -21,13 +21,7 @@ class BackgroundDataStage(
 ) : PermissionStage {
     override val stageId: StageId = StageId.BACKGROUND_DATA
 
-    /**
-     * Audits or grants unrestricted background data policies and background execution AppOps per user.
-     *
-     * @param context Shared execution context with scoped packages and AppOps lookup (shape: scalar StageExecutionContext, units: execution context).
-     * @param onProgress Progress callback invoked per package (shape: function (Int, Int, Int) -> Unit, units: progress event).
-     * @return Per-user background data metrics (shape: scalar StageExecutionResult, units: stage result).
-     */
+    /** Audits or grants unrestricted background data policies and background execution AppOps per user. */
     override fun execute(
         context: StageExecutionContext,
         onProgress: (userId: Int, processed: Int, total: Int) -> Unit,

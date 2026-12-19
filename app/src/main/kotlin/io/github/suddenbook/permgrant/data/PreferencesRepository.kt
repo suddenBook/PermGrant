@@ -9,28 +9,16 @@ import kotlinx.coroutines.flow.Flow
  * Persistence contract for saving scope filters, stage switches, theme settings, and exclusions.
  */
 interface PreferencesRepository {
-    /** Stream of persisted application settings (shape: Flow<PersistedAppSettings>, units: settings snapshots). */
+    /** Stream of persisted application settings. */
     val settingsFlow: Flow<PersistedAppSettings>
 
-    /**
-     * Replaces the saved scope configuration.
-     *
-     * @param scope Updated scope toggles and exclusions (shape: scalar GrantScopeConfig, units: configuration record).
-     */
+    /** Replaces the saved scope configuration. */
     suspend fun updateScope(scope: GrantScopeConfig)
 
-    /**
-     * Replaces the saved stage enablement configuration.
-     *
-     * @param stages Updated stage toggle values (shape: scalar StageToggleConfig, units: configuration record).
-     */
+    /** Replaces the saved stage enablement configuration. */
     suspend fun updateStages(stages: StageToggleConfig)
 
-    /**
-     * Toggles whether a specific package is excluded from batch operations.
-     *
-     * @param packageName Package identifier to add or remove from exclusions (shape: scalar String, units: package name).
-     */
+    /** Toggles whether a specific package is excluded from batch operations. */
     suspend fun togglePackageExclusion(packageName: String)
 
     /**
@@ -38,10 +26,6 @@ interface PreferencesRepository {
      */
     suspend fun clearExclusions()
 
-    /**
-     * Saves the Material You dynamic color preference.
-     *
-     * @param enabled True to enable Android 13+ dynamic wallpaper colors (shape: scalar Boolean, units: flag).
-     */
+    /** Saves the Material You dynamic color preference. */
     suspend fun setDynamicColorEnabled(enabled: Boolean)
 }

@@ -45,22 +45,11 @@ class BinderEnhancedConfirmationGateway(
         )
     }
 
-    /**
-     * Checks whether the Android 15+ Enhanced Confirmation Binder service is available.
-     *
-     * @return True when ECM probing and clearing methods are present (shape: scalar Boolean, units: flag).
-     */
+    /** Checks whether the Android 15+ Enhanced Confirmation Binder service is available. */
     override fun isSupported(): Boolean =
         ecmService != null && isRestrictedMethod != null && clearRestrictionMethod != null
 
-    /**
-     * Checks whether Enhanced Confirmation Mode restricts a package for a setting identifier.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param settingIdentifier Restricted setting key (shape: scalar String, units: ECM setting key).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @return True when restricted; false if unrestricted or ECM is unsupported (shape: scalar Boolean, units: flag).
-     */
+    /** Checks whether Enhanced Confirmation Mode restricts a package for a setting identifier. */
     override fun isRestricted(packageName: String, settingIdentifier: String, userId: Int): Boolean {
         val service = ecmService ?: return false
         val method = isRestrictedMethod ?: return false
@@ -73,12 +62,7 @@ class BinderEnhancedConfirmationGateway(
         ) as Boolean
     }
 
-    /**
-     * Clears Enhanced Confirmation restrictions for a package after marking clear allowed best-effort.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     */
+    /** Clears Enhanced Confirmation restrictions for a package after marking clear allowed best-effort. */
     override fun clearRestriction(packageName: String, userId: Int) {
         val service = ecmService ?: return
         setClearRestrictionAllowedMethod?.let { allowMethod ->

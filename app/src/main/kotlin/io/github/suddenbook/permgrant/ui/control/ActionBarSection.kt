@@ -22,18 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.model.StageProgressUpdate
 
-/**
- * Renders the primary Grant All and secondary Audit (Dry Run) action buttons plus live run progress.
- *
- * @param canExecute True when root is connected and at least one stage is enabled (shape: scalar Boolean, units: flag).
- * @param isRunning True when an Audit or Grant pass is actively executing (shape: scalar Boolean, units: flag).
- * @param activeRunDryRun True if the active run is read-only Audit (shape: scalar Boolean, units: flag).
- * @param progress Latest stage progress snapshot or null while starting (shape: nullable scalar StageProgressUpdate, units: progress record).
- * @param onGrantAll Callback triggered on primary Grant All press (shape: function () -> Unit, units: UI callback).
- * @param onAudit Callback triggered on secondary Audit press (shape: function () -> Unit, units: UI callback).
- * @param onCancel Callback triggered when user cancels an active run (shape: function () -> Unit, units: UI callback).
- * @param modifier Optional Compose modifier (shape: scalar Modifier, units: layout modifier).
- */
+/** Renders the primary Grant All and secondary Audit (Dry Run) action buttons plus live run progress. */
 @Composable
 fun ActionBarSection(
     canExecute: Boolean,

@@ -85,12 +85,7 @@ class PermGrantRootService : RootService() {
         runCatching { HiddenApiBypass.addHiddenApiExemptions("") }
     }
 
-    /**
-     * Returns the AIDL Binder interface for the owning unprivileged UI process.
-     *
-     * @param intent Binding intent created by RootService.bind (shape: scalar Intent, units: Android Intent).
-     * @return Bound IPermGrantRootService IBinder stub (shape: scalar IBinder, units: Binder token).
-     */
+    /** Returns the AIDL Binder interface for the owning unprivileged UI process. */
     override fun onBind(intent: Intent): IBinder = binderStub
 
     private val binderStub = object : IPermGrantRootService.Stub() {

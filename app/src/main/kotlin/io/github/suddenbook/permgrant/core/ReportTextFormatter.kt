@@ -5,12 +5,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/**
- * Formats a completed audit or grant report into deterministic plain text for copy and share actions.
- *
- * @param report Completed batch run report to render (shape: scalar BatchRunReport, units: report record).
- * @return Multi-line human-readable report suitable for bug reports or logs (shape: scalar String, units: UTF-8 text).
- */
+/** Formats a completed audit or grant report into deterministic plain text for copy and share actions. */
 fun formatBatchRunReportText(report: BatchRunReport): String {
     val formatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneId.systemDefault())
     val timestampText = formatter.format(Instant.ofEpochMilli(report.timestampEpochMs))

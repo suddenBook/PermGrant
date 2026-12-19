@@ -28,21 +28,11 @@ class BinderNetworkPolicyGateway(
         intType,
     ) ?: error("INetworkPolicyManager.setUidPolicy(int, int) not found")
 
-    /**
-     * Reads the current metered network policy bitmask for an application UID.
-     *
-     * @param uid Application Linux UID with appId >= 10000 (shape: scalar Int, units: Android UID).
-     * @return Current policy bitmask (shape: scalar Int, units: bitmask).
-     */
+    /** Reads the current metered network policy bitmask for an application UID. */
     override fun getUidPolicy(uid: Int): Int =
         ReflectionMethodResolver.invokeUnwrapped(getUidPolicyMethod, netPolicyService, uid) as Int
 
-    /**
-     * Writes an updated metered network policy bitmask for an application UID.
-     *
-     * @param uid Application Linux UID with appId >= 10000 (shape: scalar Int, units: Android UID).
-     * @param policy Target policy bitmask (shape: scalar Int, units: bitmask).
-     */
+    /** Writes an updated metered network policy bitmask for an application UID. */
     override fun setUidPolicy(uid: Int, policy: Int) {
         ReflectionMethodResolver.invokeUnwrapped(setUidPolicyMethod, netPolicyService, uid, policy)
     }

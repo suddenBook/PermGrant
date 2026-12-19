@@ -7,11 +7,7 @@ import io.github.suddenbook.permgrant.root.binder.common.ProcessCommandRunner
  * Detects the active root implementation label inside the privileged root process.
  */
 object RootBackendDetector {
-    /**
-     * Queries `su -v` best-effort and formats a concise root backend label for the status header.
-     *
-     * @return Detected root manager label such as "KernelSU 3.4.2" or "Root (uid 0)" (shape: scalar String, units: display label).
-     */
+    /** Queries `su -v` best-effort and formats a concise root backend label for the status header. */
     fun detectRootBackendName(): String {
         val uid = Process.myUid()
         if (uid != 0) return "Unprivileged (uid $uid)"
@@ -24,12 +20,7 @@ object RootBackendDetector {
         return formatSuVersionOutput(rawVersion)
     }
 
-    /**
-     * Normalizes raw `su -v` stdout into a clean human-readable backend string.
-     *
-     * @param rawOutput Raw stdout returned by `su -v` (shape: scalar String, units: UTF-8 text).
-     * @return Clean display label (shape: scalar String, units: display label).
-     */
+    /** Normalizes raw `su -v` stdout into a clean human-readable backend string. */
     internal fun formatSuVersionOutput(rawOutput: String): String {
         val line = rawOutput.lineSequence().firstOrNull()?.trim().orEmpty()
         if (line.isEmpty()) return "Root (uid 0)"

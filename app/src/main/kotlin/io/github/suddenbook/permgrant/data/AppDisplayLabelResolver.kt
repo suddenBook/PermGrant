@@ -13,12 +13,7 @@ class AppDisplayLabelResolver(
 ) {
     private val packageManager: PackageManager = context.applicationContext.packageManager
 
-    /**
-     * Resolves display labels for a batch of package names on Dispatchers.IO, falling back to packageName.
-     *
-     * @param packageNames Target package identifiers to resolve (shape: [N] Strings, units: package names).
-     * @return Map from packageName to resolved display label (shape: map of [N] String -> String, units: label lookup).
-     */
+    /** Resolves display labels for a batch of package names on Dispatchers.IO, falling back to packageName. */
     suspend fun resolveLabels(packageNames: List<String>): Map<String, String> =
         withContext(Dispatchers.IO) {
             val labels = HashMap<String, String>(packageNames.size)

@@ -24,14 +24,7 @@ class BatchPermissionEngine(
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val selfPackageName: String? = null,
 ) {
-    /**
-     * Runs either a read-only audit or a full mutating permission grant pass for enabled stages.
-     *
-     * @param config Selected scope filters, stage switches, and dryRun flag (shape: scalar RunConfiguration, units: configuration record).
-     * @param isCancelled Cooperative cancellation check polled across stages and packages (shape: function () -> Boolean, units: predicate).
-     * @param onProgress Streaming progress sink forwarded to the UI (shape: function (StageProgressUpdate) -> Unit, units: progress event).
-     * @return Complete structured execution report across users and stages (shape: scalar BatchRunReport, units: report record).
-     */
+    /** Runs either a read-only audit or a full mutating permission grant pass for enabled stages. */
     fun execute(
         config: RunConfiguration,
         isCancelled: () -> Boolean = { false },

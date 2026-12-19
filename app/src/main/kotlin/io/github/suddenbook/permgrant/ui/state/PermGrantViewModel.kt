@@ -112,11 +112,7 @@ class PermGrantViewModel(
         }
     }
 
-    /**
-     * Starts either a read-only audit (dry run) or a mutating batch permission grant execution.
-     *
-     * @param dryRun True for read-only Audit, false for mutating Grant All (shape: scalar Boolean, units: flag).
-     */
+    /** Starts either a read-only audit (dry run) or a mutating batch permission grant execution. */
     fun startBatchRun(dryRun: Boolean) {
         val snapshot = _uiState.value
         if (snapshot.isRunning) return
@@ -205,22 +201,13 @@ class PermGrantViewModel(
         }
     }
 
-    /**
-     * Updates the persisted scope configuration (third-party, system, all running users).
-     *
-     * @param transform Pure reducer producing the updated scope (shape: function GrantScopeConfig -> GrantScopeConfig, units: state transform).
-     */
+    /** Updates the persisted scope configuration (third-party, system, all running users). */
     fun updateScope(transform: (GrantScopeConfig) -> GrantScopeConfig) {
         val next = transform(_uiState.value.settings.scope)
         viewModelScope.launch { preferencesRepository.updateScope(next) }
     }
 
-    /**
-     * Updates a stage toggle switch, gating hazardous AppOps behind an explicit warning dialog.
-     *
-     * @param stageId Stage identifier being toggled (shape: scalar StageId, units: enum identifier).
-     * @param enabled Desired enabled state (shape: scalar Boolean, units: flag).
-     */
+    /** Updates a stage toggle switch, gating hazardous AppOps behind an explicit warning dialog. */
     fun setStageEnabled(stageId: StageId, enabled: Boolean) {
         val current = _uiState.value.settings.stages
         val updated = when (stageId) {
@@ -236,21 +223,13 @@ class PermGrantViewModel(
         viewModelScope.launch { preferencesRepository.updateStages(updated) }
     }
 
-    /**
-     * Toggles whether Stage 2 grants safe non-declared AppOps in addition to declared ones.
-     *
-     * @param enabled Desired enabled flag (shape: scalar Boolean, units: flag).
-     */
+    /** Toggles whether Stage 2 grants safe non-declared AppOps in addition to declared ones. */
     fun setIncludeUndeclaredAppOps(enabled: Boolean) {
         val updated = _uiState.value.settings.stages.copy(includeUndeclaredAppOps = enabled)
         viewModelScope.launch { preferencesRepository.updateStages(updated) }
     }
 
-    /**
-     * Requests enabling or disabling the hazardous AppOps override; enabling opens the confirmation dialog first.
-     *
-     * @param enabled Desired hazardous override state (shape: scalar Boolean, units: flag).
-     */
+    /** Requests enabling or disabling the hazardous AppOps override; enabling opens the confirmation dialog first. */
     fun requestHazardousAppOpsToggle(enabled: Boolean) {
         if (enabled) {
             _uiState.update { it.copy(showHazardousOpsDialog = true) }
@@ -276,11 +255,7 @@ class PermGrantViewModel(
         _uiState.update { it.copy(showHazardousOpsDialog = false) }
     }
 
-    /**
-     * Updates the search query filtering packages on the Exclusions screen.
-     *
-     * @param query Free-text query matched against display label and package name (shape: scalar String, units: filter text).
-     */
+    /** Updates the search query filtering packages on the Exclusions screen. */
     fun updateExclusionQuery(query: String) {
         _uiState.update { current ->
             current.copy(
@@ -296,11 +271,7 @@ class PermGrantViewModel(
         }
     }
 
-    /**
-     * Updates the category filter chip on the Exclusions screen.
-     *
-     * @param mode Selected filter category (shape: scalar ExclusionsFilterMode, units: filter enum).
-     */
+    /** Updates the category filter chip on the Exclusions screen. */
     fun updateExclusionFilter(mode: ExclusionsFilterMode) {
         _uiState.update { current ->
             current.copy(
@@ -316,11 +287,7 @@ class PermGrantViewModel(
         }
     }
 
-    /**
-     * Adds or removes a package from the persisted exclusion list.
-     *
-     * @param packageName Android package identifier to toggle (shape: scalar String, units: package name).
-     */
+    /** Adds or removes a package from the persisted exclusion list. */
     fun togglePackageExclusion(packageName: String) {
         viewModelScope.launch { preferencesRepository.togglePackageExclusion(packageName) }
     }
@@ -367,16 +334,7 @@ class PermGrantViewModel(
     }
 
     companion object {
-        /**
-         * Filters and sorts exclusion app candidates by category chip and case-insensitive search query.
-         *
-         * @param candidates Deduplicated installed packages across active users (shape: [N] ExclusionAppCandidate, units: candidates).
-         * @param labels Resolved app labels keyed by packageName (shape: map of String -> String, units: display labels).
-         * @param excludedPackages Saved set of excluded package names (shape: set of Strings, units: package names).
-         * @param query Case-insensitive search filter (shape: scalar String, units: filter text).
-         * @param filterMode Active category filter chip (shape: scalar ExclusionsFilterMode, units: filter enum).
-         * @return Filtered UI row items sorted with excluded apps first then by display label (shape: [M] ExclusionAppItem, units: UI rows).
-         */
+        /** Filters and sorts exclusion app candidates by category chip and case-insensitive search query. */
         internal fun computeFilteredExclusionApps(
             candidates: List<ExclusionAppCandidate>,
             labels: Map<String, String>,

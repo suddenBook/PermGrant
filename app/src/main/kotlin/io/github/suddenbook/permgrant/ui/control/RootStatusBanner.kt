@@ -22,13 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.ui.state.RootConnectionState
 
-/**
- * Displays the live privileged RootService status (backend, API level, users, ECM support) or retry action.
- *
- * @param rootState Current root service connection state (shape: scalar RootConnectionState, units: state union).
- * @param onRetry Callback invoked when the user retries root binding (shape: function () -> Unit, units: UI callback).
- * @param modifier Optional Compose modifier (shape: scalar Modifier, units: layout modifier).
- */
+/** Displays the live privileged RootService status (backend, API level, users, ECM support) or retry action. */
 @Composable
 fun RootStatusBanner(
     rootState: RootConnectionState,

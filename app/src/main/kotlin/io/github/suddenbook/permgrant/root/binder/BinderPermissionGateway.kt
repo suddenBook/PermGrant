@@ -58,12 +58,7 @@ class BinderPermissionGateway(
     private val getFlagsAdapter = resolveFourOrThreeArgAdapter(permissionManagerService.javaClass, "getPermissionFlags")
     private val updateFlagsAdapter = resolveUpdateFlagsAdapter(permissionManagerService.javaClass)
 
-    /**
-     * Checks and caches whether a permission has base protection level PROTECTION_DANGEROUS.
-     *
-     * @param permissionName Fully qualified Android permission name (shape: scalar String, units: permission identifier).
-     * @return True if base protection level equals PROTECTION_DANGEROUS (shape: scalar Boolean, units: flag).
-     */
+    /** Checks and caches whether a permission has base protection level PROTECTION_DANGEROUS. */
     override fun isDangerousPermission(permissionName: String): Boolean =
         dangerousCache.computeIfAbsent(permissionName) { perm ->
             runCatching {
@@ -80,37 +75,16 @@ class BinderPermissionGateway(
             }.getOrDefault(false)
         }
 
-    /**
-     * Grants a dangerous runtime permission to a package using the version-matched AIDL overload.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param permissionName Dangerous permission to grant (shape: scalar String, units: permission identifier).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     */
+    /** Grants a dangerous runtime permission to a package using the version-matched AIDL overload. */
     override fun grantRuntimePermission(packageName: String, permissionName: String, userId: Int) {
         grantAdapter.invoke(permissionManagerService, packageName, permissionName, userId, persistentDeviceId)
     }
 
-    /**
-     * Reads current permission flags for a package permission via the version-matched AIDL overload.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param permissionName Permission identifier (shape: scalar String, units: permission identifier).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @return Current FLAG_PERMISSION_* bitmask (shape: scalar Int, units: bitmask).
-     */
+    /** Reads current permission flags for a package permission via the version-matched AIDL overload. */
     override fun getPermissionFlags(packageName: String, permissionName: String, userId: Int): Int =
         getFlagsAdapter.invoke(permissionManagerService, packageName, permissionName, userId, persistentDeviceId) as Int
 
-    /**
-     * Updates masked permission flags for a package permission via the version-matched AIDL overload.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param permissionName Permission identifier (shape: scalar String, units: permission identifier).
-     * @param flagMask Bitmask selecting which flags to modify (shape: scalar Int, units: bitmask).
-     * @param flagValues New values for the selected flag bits (shape: scalar Int, units: bitmask).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     */
+    /** Updates masked permission flags for a package permission via the version-matched AIDL overload. */
     override fun updatePermissionFlags(
         packageName: String,
         permissionName: String,
@@ -129,15 +103,7 @@ class BinderPermissionGateway(
         )
     }
 
-    /**
-     * Allowlists a hard- or soft-restricted runtime permission for a package.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param permissionName Restricted permission identifier (shape: scalar String, units: permission identifier).
-     * @param whitelistFlags PackageManager.FLAG_PERMISSION_WHITELIST_* mask (shape: scalar Int, units: bitmask).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @return True when allowlisting succeeded (shape: scalar Boolean, units: flag).
-     */
+    /** Allowlists a hard- or soft-restricted runtime permission for a package. */
     override fun addAllowlistedRestrictedPermission(
         packageName: String,
         permissionName: String,
@@ -152,13 +118,7 @@ class BinderPermissionGateway(
         userId,
     ) as Boolean
 
-    /**
-     * Checks whether a package is exempted from unused-app auto-revocation.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @return True when auto-revoke exemption is active (shape: scalar Boolean, units: flag).
-     */
+    /** Checks whether a package is exempted from unused-app auto-revocation. */
     override fun isAutoRevokeExempted(packageName: String, userId: Int): Boolean =
         ReflectionMethodResolver.invokeUnwrapped(
             isAutoRevokeExemptedMethod,
@@ -167,14 +127,7 @@ class BinderPermissionGateway(
             userId,
         ) as Boolean
 
-    /**
-     * Sets auto-revoke exemption for a package in a user profile.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param exempted True to exempt the package from auto-revoke (shape: scalar Boolean, units: flag).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @return True when the change was accepted (shape: scalar Boolean, units: flag).
-     */
+    /** Sets auto-revoke exemption for a package in a user profile. */
     override fun setAutoRevokeExempted(packageName: String, exempted: Boolean, userId: Int): Boolean =
         ReflectionMethodResolver.invokeUnwrapped(
             setAutoRevokeExemptedMethod,

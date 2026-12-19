@@ -19,13 +19,7 @@ class NotificationStage(
 ) : PermissionStage {
     override val stageId: StageId = StageId.NOTIFICATIONS
 
-    /**
-     * Audits or enables app notification posting across every targeted user profile.
-     *
-     * @param context Shared execution context with scoped packages and AppOps lookup (shape: scalar StageExecutionContext, units: execution context).
-     * @param onProgress Progress callback invoked per package (shape: function (Int, Int, Int) -> Unit, units: progress event).
-     * @return Per-user notification metrics (shape: scalar StageExecutionResult, units: stage result).
-     */
+    /** Audits or enables app notification posting across every targeted user profile. */
     override fun execute(
         context: StageExecutionContext,
         onProgress: (userId: Int, processed: Int, total: Int) -> Unit,

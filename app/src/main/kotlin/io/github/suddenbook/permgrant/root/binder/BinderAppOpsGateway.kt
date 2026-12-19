@@ -57,11 +57,7 @@ class BinderAppOpsGateway(
         Int::class.javaPrimitiveType!!,
     ) ?: error("IAppOpsService.setUidMode(int, int, int) not found")
 
-    /**
-     * Reflects AppOpsManager's full op table dynamically so future Android versions require zero hardcoding.
-     *
-     * @return Complete ordered list of discovered AppOps descriptors (shape: [N] AppOpDescriptor, units: op catalog).
-     */
+    /** Reflects AppOpsManager's full op table dynamically so future Android versions require zero hardcoding. */
     @SuppressLint("SoonBlockedPrivateApi", "DiscouragedPrivateApi", "PrivateApi")
     override fun discoverAppOps(): List<AppOpDescriptor> {
         val aomClass = Class.forName("android.app.AppOpsManager")
@@ -94,14 +90,7 @@ class BinderAppOpsGateway(
         return descriptors
     }
 
-    /**
-     * Reads the effective AppOps mode for an operation, UID, and package.
-     *
-     * @param opCode Numeric AppOpsManager operation code (shape: scalar Int, units: AppOp code).
-     * @param uid Effective multi-user Linux UID (shape: scalar Int, units: Android UID).
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @return Effective AppOps mode constant (shape: scalar Int, units: AppOps mode enum).
-     */
+    /** Reads the effective AppOps mode for an operation, UID, and package. */
     override fun checkOperation(opCode: Int, uid: Int, packageName: String): Int =
         ReflectionMethodResolver.invokeUnwrapped(
             checkOperationMethod,
@@ -111,14 +100,7 @@ class BinderAppOpsGateway(
             packageName,
         ) as Int
 
-    /**
-     * Reads the raw AppOps mode without collapsing MODE_FOREGROUND into MODE_IGNORED for backgrounded UIDs.
-     *
-     * @param opCode Numeric AppOpsManager operation code (shape: scalar Int, units: AppOp code).
-     * @param uid Effective multi-user Linux UID (shape: scalar Int, units: Android UID).
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @return Raw AppOps mode constant (shape: scalar Int, units: AppOps mode enum).
-     */
+    /** Reads the raw AppOps mode without collapsing MODE_FOREGROUND into MODE_IGNORED for backgrounded UIDs. */
     override fun checkOperationRaw(opCode: Int, uid: Int, packageName: String): Int = when {
         checkOperationRaw4Method != null -> ReflectionMethodResolver.invokeUnwrapped(
             checkOperationRaw4Method,
@@ -138,25 +120,12 @@ class BinderAppOpsGateway(
         else -> checkOperation(opCode, uid, packageName)
     }
 
-    /**
-     * Writes the package-level AppOps mode for an operation.
-     *
-     * @param opCode Numeric AppOpsManager operation code (shape: scalar Int, units: AppOp code).
-     * @param uid Effective multi-user Linux UID (shape: scalar Int, units: Android UID).
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param mode Target AppOps mode constant (shape: scalar Int, units: AppOps mode enum).
-     */
+    /** Writes the package-level AppOps mode for an operation. */
     override fun setMode(opCode: Int, uid: Int, packageName: String, mode: Int) {
         ReflectionMethodResolver.invokeUnwrapped(setModeMethod, appOpsService, opCode, uid, packageName, mode)
     }
 
-    /**
-     * Writes the UID-level AppOps mode for an operation (caller must guard dedicated UIDs).
-     *
-     * @param opCode Numeric AppOpsManager operation code (shape: scalar Int, units: AppOp code).
-     * @param uid Effective multi-user Linux UID (shape: scalar Int, units: Android UID).
-     * @param mode Target AppOps mode constant (shape: scalar Int, units: AppOps mode enum).
-     */
+    /** Writes the UID-level AppOps mode for an operation (caller must guard dedicated UIDs). */
     override fun setUidMode(opCode: Int, uid: Int, mode: Int) {
         ReflectionMethodResolver.invokeUnwrapped(setUidModeMethod, appOpsService, opCode, uid, mode)
     }

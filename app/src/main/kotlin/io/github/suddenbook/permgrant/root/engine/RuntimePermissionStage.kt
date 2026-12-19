@@ -18,13 +18,7 @@ class RuntimePermissionStage(
 ) : PermissionStage {
     override val stageId: StageId = StageId.RUNTIME_PERMISSIONS
 
-    /**
-     * Executes runtime permission auditing or granting across every targeted Android user profile.
-     *
-     * @param context Shared execution context with scoped packages and dry-run flag (shape: scalar StageExecutionContext, units: execution context).
-     * @param onProgress Progress callback invoked per package (shape: function (Int, Int, Int) -> Unit, units: progress event).
-     * @return Per-user counters for runtime permissions (shape: scalar StageExecutionResult, units: stage result).
-     */
+    /** Executes runtime permission auditing or granting across every targeted Android user profile. */
     override fun execute(
         context: StageExecutionContext,
         onProgress: (userId: Int, processed: Int, total: Int) -> Unit,
@@ -144,14 +138,7 @@ class RuntimePermissionStage(
         val error: String? = null,
     )
 
-    /**
-     * Grants a runtime permission and retries after allowlisting restricted permissions when rejected.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param permissionName Dangerous permission name (shape: scalar String, units: permission identifier).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @return Outcome recording success, allowlist usage, and any terminal error (shape: scalar GrantAttempt, units: attempt record).
-     */
+    /** Grants a runtime permission and retries after allowlisting restricted permissions when rejected. */
     private fun attemptGrantWithAllowlistFallback(
         packageName: String,
         permissionName: String,

@@ -84,13 +84,7 @@ class BinderNotificationGateway(
         add(PolicyBackend(notificationService))
     }
 
-    /**
-     * Checks whether notification posting is enabled for a package instance.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param uid Effective multi-user Linux UID (shape: scalar Int, units: Android UID).
-     * @return True when notifications are enabled (shape: scalar Boolean, units: flag).
-     */
+    /** Checks whether notification posting is enabled for a package instance. */
     override fun areNotificationsEnabledForPackage(packageName: String, uid: Int): Boolean =
         ReflectionMethodResolver.invokeUnwrapped(
             areEnabledMethod,
@@ -99,13 +93,7 @@ class BinderNotificationGateway(
             uid,
         ) as Boolean
 
-    /**
-     * Enables or disables notification posting for a package instance.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param uid Effective multi-user Linux UID (shape: scalar Int, units: Android UID).
-     * @param enabled Desired enabled state (shape: scalar Boolean, units: flag).
-     */
+    /** Enables or disables notification posting for a package instance. */
     override fun setNotificationsEnabledForPackage(packageName: String, uid: Int, enabled: Boolean) {
         ReflectionMethodResolver.invokeUnwrapped(
             setEnabledMethod,
@@ -116,12 +104,7 @@ class BinderNotificationGateway(
         )
     }
 
-    /**
-     * Returns all currently enabled NotificationListenerService components for one user profile.
-     *
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @return Set of enabled listener components (shape: set of [K] ServiceComponentDescriptor, units: service components).
-     */
+    /** Returns all currently enabled NotificationListenerService components for one user profile. */
     override fun getEnabledNotificationListeners(userId: Int): Set<ServiceComponentDescriptor> {
         val method = getEnabledListenersMethod ?: return emptySet()
         val rawList = ReflectionMethodResolver.invokeUnwrapped(method, notificationService, userId) as? List<*>
@@ -135,13 +118,7 @@ class BinderNotificationGateway(
         }.toSet()
     }
 
-    /**
-     * Grants or revokes NotificationListenerService access across API 33-37+ method overloads.
-     *
-     * @param component Target listener component (shape: scalar ServiceComponentDescriptor, units: service component).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @param granted Desired grant state (shape: scalar Boolean, units: flag).
-     */
+    /** Grants or revokes NotificationListenerService access across API 33-37+ method overloads. */
     override fun setNotificationListenerAccessGranted(
         component: ServiceComponentDescriptor,
         userId: Int,
@@ -181,13 +158,7 @@ class BinderNotificationGateway(
         }
     }
 
-    /**
-     * Checks whether a package holds Do Not Disturb / Notification Policy access across API 33-37+.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @return True when policy access is granted (shape: scalar Boolean, units: flag).
-     */
+    /** Checks whether a package holds Do Not Disturb / Notification Policy access across API 33-37+. */
     override fun isNotificationPolicyAccessGranted(packageName: String, userId: Int): Boolean {
         for (backend in policyBackends) {
             val result = backend.queryPolicyAccessOrNull(packageName, userId)
@@ -196,13 +167,7 @@ class BinderNotificationGateway(
         return false
     }
 
-    /**
-     * Grants or revokes Do Not Disturb / Notification Policy access for a package and user across API 33-37+.
-     *
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @param granted Desired grant state (shape: scalar Boolean, units: flag).
-     */
+    /** Grants or revokes Do Not Disturb / Notification Policy access for a package and user across API 33-37+. */
     override fun setNotificationPolicyAccessGranted(packageName: String, userId: Int, granted: Boolean) {
         var lastError: Throwable? = null
         for (backend in policyBackends) {

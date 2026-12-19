@@ -18,18 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-/**
- * Renders a Material 3 ListItem with a Switch and optional inline pending-count badge from Audit.
- *
- * @param title Primary stage or sub-option title (shape: scalar String, units: display text).
- * @param supportingText Concise description of what this toggle changes (shape: scalar String, units: display text).
- * @param checked Current toggle state (shape: scalar Boolean, units: flag).
- * @param enabled False while a batch run is executing or parent stage is off (shape: scalar Boolean, units: flag).
- * @param pendingCount Optional pending item count reported by the latest Audit (shape: nullable scalar Int, units: pending count).
- * @param cautionBadge Optional warning pill label for opt-in high-impact toggles (shape: nullable scalar String, units: label).
- * @param onCheckedChange Callback invoked when toggled (shape: function (Boolean) -> Unit, units: UI callback).
- * @param modifier Optional Compose modifier (shape: scalar Modifier, units: layout modifier).
- */
+/** Renders a Material 3 ListItem with a Switch and optional inline pending-count badge from Audit. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StageToggleRow(

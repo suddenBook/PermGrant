@@ -5,9 +5,6 @@ package io.github.suddenbook.permgrant.core
  *
  * Lower ranks are granted first so full media permissions supersede partial photo-picker
  * access and foreground location/sensor/health permissions precede background companions.
- *
- * @param permissionName Fully qualified Android permission identifier (shape: scalar String, units: permission name).
- * @return Ordinal priority rank where lower values execute first (shape: scalar Int, units: ordinal rank).
  */
 fun computePermissionGrantOrder(permissionName: String): Int = when (permissionName) {
     "android.permission.READ_MEDIA_VISUAL_USER_SELECTED" -> 0

@@ -24,12 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.model.StageExecutionResult
 
-/**
- * Displays expandable per-user metrics, op breakdowns, and failure diagnostics for a single stage.
- *
- * @param stageResult Completed metrics for one stage (shape: scalar StageExecutionResult, units: stage result).
- * @param modifier Optional Compose modifier (shape: scalar Modifier, units: layout modifier).
- */
+/** Displays expandable per-user metrics, op breakdowns, and failure diagnostics for a single stage. */
 @Composable
 fun StageReportSection(
     stageResult: StageExecutionResult,

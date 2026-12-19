@@ -15,12 +15,7 @@ class PermGrantViewModelFactory(
 ) : ViewModelProvider.Factory {
     private val appContext: Context = context.applicationContext
 
-    /**
-     * Instantiates PermGrantViewModel backed by libsu RootService, DataStore, and local PackageManager.
-     *
-     * @param modelClass Requested ViewModel class token (shape: scalar Class<T>, units: JVM type).
-     * @return Created ViewModel instance (shape: scalar T, units: ViewModel).
-     */
+    /** Instantiates PermGrantViewModel backed by libsu RootService, DataStore, and local PackageManager. */
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass.isAssignableFrom(PermGrantViewModel::class.java)) {

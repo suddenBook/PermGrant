@@ -7,26 +7,14 @@ import java.util.concurrent.TimeUnit
  * Executes short-lived root subprocess commands with bounded wall-clock timeouts and stream cleanup.
  */
 object ProcessCommandRunner {
-    /**
-     * Outcome captured from a bounded subprocess execution.
-     *
-     * @property exitCode Process exit code or -1 on timeout (shape: scalar Int, units: POSIX exit status).
-     * @property output Merged UTF-8 stdout and stderr captured before exit (shape: scalar String, units: UTF-8 text).
-     * @property timedOut True when the subprocess exceeded the deadline and was forcibly terminated (shape: scalar Boolean, units: flag).
-     */
+    /** Outcome captured from a bounded subprocess execution. */
     data class CommandResult(
         val exitCode: Int,
         val output: String,
         val timedOut: Boolean,
     )
 
-    /**
-     * Launches a command with merged stdout/stderr, drains output off-thread, and enforces a strict timeout.
-     *
-     * @param command Command binary followed by arguments (shape: [K] Strings, units: argv tokens).
-     * @param timeoutSeconds Maximum duration before forcible termination (shape: scalar Long, units: seconds).
-     * @return Captured exit status, text output, and timeout indicator (shape: scalar CommandResult, units: command result).
-     */
+    /** Launches a command with merged stdout/stderr, drains output off-thread, and enforces a strict timeout. */
     fun run(
         vararg command: String,
         timeoutSeconds: Long = PermissionFlagConstants.PROCESS_TIMEOUT_SECONDS,

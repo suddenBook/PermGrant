@@ -34,18 +34,7 @@ import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.ui.state.ExclusionsFilterMode
 import io.github.suddenbook.permgrant.ui.state.PermGrantUiState
 
-/**
- * Searchable Exclusions tab allowing users to skip specific packages across all batch runs.
- *
- * @param uiState Current immutable PermGrant UI state snapshot (shape: scalar PermGrantUiState, units: UI state).
- * @param contentPadding Scaffold inner padding applied without double insets (shape: scalar PaddingValues, units: dp).
- * @param onQueryChange Callback updating the live search filter (shape: function (String) -> Unit, units: UI callback).
- * @param onFilterChange Callback selecting an exclusion category chip (shape: function (ExclusionsFilterMode) -> Unit, units: UI callback).
- * @param onToggleExclusion Callback toggling exclusion for one packageName (shape: function (String) -> Unit, units: UI callback).
- * @param onClearAllExclusions Callback clearing all saved exclusions (shape: function () -> Unit, units: UI callback).
- * @param onReloadApps Callback refreshing the installed app catalog from RootService (shape: function () -> Unit, units: UI callback).
- * @param modifier Optional Compose modifier (shape: scalar Modifier, units: layout modifier).
- */
+/** Searchable Exclusions tab allowing users to skip specific packages across all batch runs. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExclusionsScreen(

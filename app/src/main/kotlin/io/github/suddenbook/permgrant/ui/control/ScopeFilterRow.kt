@@ -17,16 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
 
-/**
- * Displays Material 3 filter chips controlling package and multi-user scope for batch runs.
- *
- * @param scope Active scope configuration (shape: scalar GrantScopeConfig, units: configuration record).
- * @param enabled False while a batch run is executing to lock controls (shape: scalar Boolean, units: flag).
- * @param onToggleThirdParty Callback toggling third-party app inclusion (shape: function () -> Unit, units: UI callback).
- * @param onToggleSystem Callback toggling system app inclusion (shape: function () -> Unit, units: UI callback).
- * @param onToggleAllUsers Callback toggling all active users vs user 0 only (shape: function () -> Unit, units: UI callback).
- * @param modifier Optional Compose modifier (shape: scalar Modifier, units: layout modifier).
- */
+/** Displays Material 3 filter chips controlling package and multi-user scope for batch runs. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScopeFilterRow(

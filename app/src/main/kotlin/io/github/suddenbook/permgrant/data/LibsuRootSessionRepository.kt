@@ -40,35 +40,21 @@ class LibsuRootSessionRepository(
     @Volatile
     private var activeConnection: ServiceConnection? = null
 
-    /**
-     * Verifies superuser access, binds PermGrantRootService, and fetches environment metadata.
-     *
-     * @return Result holding RootEnvironmentInfo or root-denial failure (shape: scalar Result<RootEnvironmentInfo>, units: environment info).
-     */
+    /** Verifies superuser access, binds PermGrantRootService, and fetches environment metadata. */
     override suspend fun connectAndInspect(): Result<RootEnvironmentInfo> = runCatching {
         val service = ensureBoundService()
         val json = withContext(Dispatchers.IO) { service.environmentInfoJson }
         PermGrantJson.codec.decodeFromString<RootEnvironmentInfo>(json)
     }.onFailure(::invalidateIfBinderDied)
 
-    /**
-     * Queries deduplicated package candidates across all active users via AIDL on Dispatchers.IO.
-     *
-     * @return Result containing exclusion candidates (shape: scalar Result<List<ExclusionAppCandidate>>, units: app candidates).
-     */
+    /** Queries deduplicated package candidates across all active users via AIDL on Dispatchers.IO. */
     override suspend fun listExclusionCandidates(): Result<List<ExclusionAppCandidate>> = runCatching {
         val service = ensureBoundService()
         val json = withContext(Dispatchers.IO) { service.listExclusionCandidatesJson() }
         PermGrantJson.codec.decodeFromString<List<ExclusionAppCandidate>>(json)
     }.onFailure(::invalidateIfBinderDied)
 
-    /**
-     * Runs an audit or permission grant pass over AIDL with one-way streaming progress updates.
-     *
-     * @param config Scope, stage switches, and dry-run mode (shape: scalar RunConfiguration, units: configuration record).
-     * @param onProgress Streaming progress consumer (shape: function (StageProgressUpdate) -> Unit, units: progress event).
-     * @return Result holding the completed BatchRunReport (shape: scalar Result<BatchRunReport>, units: report record).
-     */
+    /** Runs an audit or permission grant pass over AIDL with one-way streaming progress updates. */
     override suspend fun executeRun(
         config: RunConfiguration,
         onProgress: (StageProgressUpdate) -> Unit,
@@ -116,11 +102,7 @@ class LibsuRootSessionRepository(
         }
     }
 
-    /**
-     * Returns an existing live AIDL proxy or binds a fresh PermGrantRootService session.
-     *
-     * @return Live IPermGrantRootService proxy (shape: scalar IPermGrantRootService, units: AIDL proxy).
-     */
+    /** Returns an existing live AIDL proxy or binds a fresh PermGrantRootService session. */
     private suspend fun ensureBoundService(): IPermGrantRootService = connectionMutex.withLock {
         val existing = activeService
         if (existing != null && existing.asBinder().isBinderAlive) {

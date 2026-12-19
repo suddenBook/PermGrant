@@ -13,12 +13,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-/**
- * Prompts for explicit confirmation before enabling hazardous system-altering AppOps overrides.
- *
- * @param onConfirm Callback enabling hazardous AppOps override (shape: function () -> Unit, units: UI callback).
- * @param onDismiss Callback cancelling without changing the switch (shape: function () -> Unit, units: UI callback).
- */
+/** Prompts for explicit confirmation before enabling hazardous system-altering AppOps overrides. */
 @Composable
 fun HazardousOpsDialog(
     onConfirm: () -> Unit,

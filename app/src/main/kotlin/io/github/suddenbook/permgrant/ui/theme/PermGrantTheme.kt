@@ -7,13 +7,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
-/**
- * Applies the Material 3 theme with Android 13+ dynamic color support and tonal fallback schemes.
- *
- * @param darkTheme Whether dark surface polarity is active (shape: scalar Boolean, units: flag).
- * @param dynamicColor Whether system wallpaper dynamic colors are enabled (shape: scalar Boolean, units: flag).
- * @param content Composable UI subtree wrapped by MaterialTheme (shape: Composable lambda, units: UI content).
- */
+/** Applies the Material 3 theme with Android 13+ dynamic color support and tonal fallback schemes. */
 @Composable
 fun PermGrantTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

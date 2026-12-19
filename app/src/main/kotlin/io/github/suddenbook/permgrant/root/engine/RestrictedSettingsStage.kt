@@ -21,13 +21,7 @@ class RestrictedSettingsStage(
 ) : PermissionStage {
     override val stageId: StageId = StageId.RESTRICTED_SETTINGS
 
-    /**
-     * Audits or clears Restricted Settings and Enhanced Confirmation Mode locks across targeted users.
-     *
-     * @param context Shared execution context with scoped packages and AppOps lookup (shape: scalar StageExecutionContext, units: execution context).
-     * @param onProgress Progress callback invoked per package (shape: function (Int, Int, Int) -> Unit, units: progress event).
-     * @return Per-user restricted-settings metrics (shape: scalar StageExecutionResult, units: stage result).
-     */
+    /** Audits or clears Restricted Settings and Enhanced Confirmation Mode locks across targeted users. */
     override fun execute(
         context: StageExecutionContext,
         onProgress: (userId: Int, processed: Int, total: Int) -> Unit,

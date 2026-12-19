@@ -20,11 +20,7 @@ class MainActivity : ComponentActivity() {
         PermGrantViewModelFactory(applicationContext)
     }
 
-    /**
-     * Enables edge-to-edge display and attaches the Material 3 PermGrant Compose hierarchy.
-     *
-     * @param savedInstanceState Saved Android activity state bundle or null on cold start (shape: nullable scalar Bundle, units: Android Bundle).
-     */
+    /** Enables edge-to-edge display and attaches the Material 3 PermGrant Compose hierarchy. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

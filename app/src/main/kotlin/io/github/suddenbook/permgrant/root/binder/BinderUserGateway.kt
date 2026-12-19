@@ -14,11 +14,7 @@ class BinderUserGateway(
         interfaceClassName = "android.os.IUserManager",
     ),
 ) : UserGateway {
-    /**
-     * Resolves all currently running Android user IDs across primary, work, private, and OEM clone profiles.
-     *
-     * @return Sorted distinct running user IDs (shape: [U] Ints, units: Android user IDs).
-     */
+    /** Resolves all currently running Android user IDs across primary, work, private, and OEM clone profiles. */
     override fun getActiveUserIds(): List<Int> {
         val fromBinder = runCatching { queryRunningUsersFromBinder() }.getOrDefault(emptyList())
         if (fromBinder.isNotEmpty()) {
@@ -31,11 +27,7 @@ class BinderUserGateway(
         return listOf(0)
     }
 
-    /**
-     * Queries IUserManager dynamically across API 33-37+ overload changes and filters to running users.
-     *
-     * @return Running user IDs reported by IUserManager (shape: [U] Ints, units: Android user IDs).
-     */
+    /** Queries IUserManager dynamically across API 33-37+ overload changes and filters to running users. */
     private fun queryRunningUsersFromBinder(): List<Int> {
         val service = userManagerService ?: return emptyList()
         val rawUsers = invokeGetUsersAdaptive(service)
@@ -65,12 +57,7 @@ class BinderUserGateway(
         return runningIds
     }
 
-    /**
-     * Invokes whichever getAliveUsers or getUsers overload exists on the target IUserManager proxy.
-     *
-     * @param service Bound IUserManager proxy (shape: scalar Any, units: Binder proxy).
-     * @return Raw UserInfo objects returned by SystemServer (shape: [U] Any, units: UserInfo objects).
-     */
+    /** Invokes whichever getAliveUsers or getUsers overload exists on the target IUserManager proxy. */
     private fun invokeGetUsersAdaptive(service: Any): List<Any> {
         val clazz = service.javaClass
         val getAlive = ReflectionMethodResolver.findMethodOrNull(clazz, "getAliveUsers")
@@ -113,11 +100,7 @@ class BinderUserGateway(
         return emptyList()
     }
 
-    /**
-     * Parses `pm list users` stdout as a resilient fallback when IUserManager signatures drift.
-     *
-     * @return Running user IDs extracted from UserInfo lines (shape: [U] Ints, units: Android user IDs).
-     */
+    /** Parses `pm list users` stdout as a resilient fallback when IUserManager signatures drift. */
     private fun queryRunningUsersFromPmList(): List<Int> {
         val result = ProcessCommandRunner.run("pm", "list", "users")
         if (result.timedOut) return emptyList()
@@ -127,12 +110,7 @@ class BinderUserGateway(
     companion object {
         private val RUNNING_USER_REGEX = Regex("""UserInfo\{(\d+):[^}]*\}.*running""")
 
-        /**
-         * Extracts running Android user IDs from `pm list users` text output.
-         *
-         * @param stdout Standard output produced by `pm list users` (shape: scalar String, units: UTF-8 text).
-         * @return Distinct sorted running user IDs (shape: [U] Ints, units: Android user IDs).
-         */
+        /** Extracts running Android user IDs from `pm list users` text output. */
         internal fun parseRunningUserIdsFromPmOutput(stdout: String): List<Int> =
             RUNNING_USER_REGEX.findAll(stdout)
                 .mapNotNull { match -> match.groupValues.getOrNull(1)?.toIntOrNull() }

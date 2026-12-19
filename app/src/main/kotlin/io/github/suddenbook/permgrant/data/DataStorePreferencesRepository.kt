@@ -39,29 +39,17 @@ class DataStorePreferencesRepository(
         }
     }
 
-    /**
-     * Persists an updated scope configuration atomically.
-     *
-     * @param scope Updated scope toggles and exclusions (shape: scalar GrantScopeConfig, units: configuration record).
-     */
+    /** Persists an updated scope configuration atomically. */
     override suspend fun updateScope(scope: GrantScopeConfig) {
         editSettings { current -> current.copy(scope = scope) }
     }
 
-    /**
-     * Persists an updated stage toggle configuration atomically.
-     *
-     * @param stages Updated stage toggle values (shape: scalar StageToggleConfig, units: configuration record).
-     */
+    /** Persists an updated stage toggle configuration atomically. */
     override suspend fun updateStages(stages: StageToggleConfig) {
         editSettings { current -> current.copy(stages = stages) }
     }
 
-    /**
-     * Adds or removes a package from the persisted exclusion set atomically.
-     *
-     * @param packageName Android package name to toggle (shape: scalar String, units: package name).
-     */
+    /** Adds or removes a package from the persisted exclusion set atomically. */
     override suspend fun togglePackageExclusion(packageName: String) {
         editSettings { current ->
             val updated = if (packageName in current.scope.excludedPackages) {
@@ -82,11 +70,7 @@ class DataStorePreferencesRepository(
         }
     }
 
-    /**
-     * Persists whether Material You dynamic colors should be active.
-     *
-     * @param enabled Desired dynamic color flag (shape: scalar Boolean, units: flag).
-     */
+    /** Persists whether Material You dynamic colors should be active. */
     override suspend fun setDynamicColorEnabled(enabled: Boolean) {
         editSettings { current -> current.copy(useDynamicColor = enabled) }
     }

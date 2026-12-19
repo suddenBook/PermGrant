@@ -41,12 +41,7 @@ import io.github.suddenbook.permgrant.ui.state.PermGrantViewModel
 import io.github.suddenbook.permgrant.ui.state.RootConnectionState
 import kotlinx.coroutines.launch
 
-/**
- * Top-level Material 3 edge-to-edge Scaffold hosting Navigation 3 routing across all three tabs.
- *
- * @param viewModel Shared PermGrantViewModel coordinating state across tabs (shape: scalar PermGrantViewModel, units: ViewModel).
- * @param modifier Optional Compose modifier (shape: scalar Modifier, units: layout modifier).
- */
+/** Top-level Material 3 edge-to-edge Scaffold hosting Navigation 3 routing across all three tabs. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PermGrantScaffold(

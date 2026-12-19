@@ -20,13 +20,7 @@ class NotificationAccessStage(
 ) : PermissionStage {
     override val stageId: StageId = StageId.NOTIFICATION_ACCESS
 
-    /**
-     * Audits or grants NotificationListenerService components and DND policy access per user.
-     *
-     * @param context Shared execution context with scoped packages and AppOps lookup (shape: scalar StageExecutionContext, units: execution context).
-     * @param onProgress Progress callback invoked per scoped package/component (shape: function (Int, Int, Int) -> Unit, units: progress event).
-     * @return Per-user notification-access metrics (shape: scalar StageExecutionResult, units: stage result).
-     */
+    /** Audits or grants NotificationListenerService components and DND policy access per user. */
     override fun execute(
         context: StageExecutionContext,
         onProgress: (userId: Int, processed: Int, total: Int) -> Unit,

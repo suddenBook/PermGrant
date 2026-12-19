@@ -64,12 +64,7 @@ class BinderPackageGateway(
         Int::class.javaPrimitiveType!!,
     )
 
-    /**
-     * Queries all installed packages with GET_PERMISSIONS metadata for a specific Android user.
-     *
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @return Installed package snapshots for the requested user (shape: [N] InstalledAppDescriptor, units: packages).
-     */
+    /** Queries all installed packages with GET_PERMISSIONS metadata for a specific Android user. */
     override fun getInstalledPackages(userId: Int): List<InstalledAppDescriptor> {
         val slice = when {
             getInstalledLongMethod != null -> ReflectionMethodResolver.invokeUnwrapped(
@@ -118,14 +113,7 @@ class BinderPackageGateway(
         return result
     }
 
-    /**
-     * Checks a package's runtime or install permission status via IPackageManager.checkPermission.
-     *
-     * @param permissionName Fully qualified Android permission identifier (shape: scalar String, units: permission name).
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @return 0 when granted or -1 when denied (shape: scalar Int, units: permission check code).
-     */
+    /** Checks a package's runtime or install permission status via IPackageManager.checkPermission. */
     override fun checkPermission(permissionName: String, packageName: String, userId: Int): Int =
         ReflectionMethodResolver.invokeUnwrapped(
             checkPermissionMethod,
@@ -135,12 +123,7 @@ class BinderPackageGateway(
             userId,
         ) as Int
 
-    /**
-     * Lists all packages sharing a given multi-user Linux UID.
-     *
-     * @param uid Effective Android Linux UID (shape: scalar Int, units: Android UID).
-     * @return Package names mapped to the UID (shape: [K] Strings, units: package names).
-     */
+    /** Lists all packages sharing a given multi-user Linux UID. */
     override fun getPackagesForUid(uid: Int): List<String> {
         @Suppress("UNCHECKED_CAST")
         val packages = ReflectionMethodResolver.invokeUnwrapped(
@@ -151,12 +134,7 @@ class BinderPackageGateway(
         return packages?.toList().orEmpty()
     }
 
-    /**
-     * Queries installed NotificationListenerService components for one user profile.
-     *
-     * @param userId Target Android user profile ID (shape: scalar Int, units: Android user ID).
-     * @return Discovered NotificationListenerService component descriptors (shape: [M] ServiceComponentDescriptor, units: service components).
-     */
+    /** Queries installed NotificationListenerService components for one user profile. */
     override fun queryNotificationListenerServices(userId: Int): List<ServiceComponentDescriptor> {
         val intent = Intent(PermissionFlagConstants.ACTION_NOTIFICATION_LISTENER_SERVICE)
         // MATCH_DIRECT_BOOT_AWARE (0x80000) | MATCH_DIRECT_BOOT_UNAWARE (0x40000)

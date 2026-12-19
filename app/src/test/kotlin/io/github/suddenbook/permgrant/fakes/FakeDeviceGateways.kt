@@ -271,11 +271,7 @@ class FakeDeviceGateways :
     }
 
     companion object {
-        /**
-         * Builds a representative subset of Android 17 AppOps covering every safety tier and trap.
-         *
-         * @return Realistic AppOps catalog including inverted, deprecated, switch-aliased, safe, and hazardous ops (shape: [K] AppOpDescriptor, units: op catalog).
-         */
+        /** Builds a representative subset of Android 17 AppOps covering every safety tier and trap. */
         fun defaultRealisticAppOpsCatalog(): List<AppOpDescriptor> = listOf(
             AppOpDescriptor(0, "COARSE_LOCATION", "android:coarse_location", "android.permission.ACCESS_COARSE_LOCATION", 0, 0),
             AppOpDescriptor(10, "WIFI_SCAN", "android:wifi_scan", "android.permission.ACCESS_WIFI_STATE", 0, 0),

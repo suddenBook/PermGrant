@@ -7,14 +7,7 @@ import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
  * Reusable single-op AppOps enforcer supporting dry-run audit and dedicated-UID conflict recovery.
  */
 object AppOpModeEnforcer {
-    /**
-     * Outcome returned after auditing or enforcing MODE_ALLOWED on one package AppOp.
-     *
-     * @property status Result category (shape: scalar Status, units: outcome enum).
-     * @property uidConflictFixed True when resetting a blocking UID mode resolved the override (shape: scalar Boolean, units: flag).
-     * @property finalMode Observed AppOps mode after enforcement (shape: scalar Int, units: AppOps mode enum).
-     * @property errorMessage Diagnostic error text when status is FAILED (shape: nullable scalar String, units: diagnostic message).
-     */
+    /** Outcome returned after auditing or enforcing MODE_ALLOWED on one package AppOp. */
     data class Outcome(
         val status: Status,
         val uidConflictFixed: Boolean = false,
@@ -30,17 +23,7 @@ object AppOpModeEnforcer {
         FAILED,
     }
 
-    /**
-     * Ensures an AppOp evaluates to MODE_ALLOWED, resolving blocking UID modes on dedicated UIDs.
-     *
-     * @param appOpsGateway Target AppOps gateway (shape: scalar AppOpsGateway, units: gateway).
-     * @param opCode Numeric AppOpsManager operation code (shape: scalar Int, units: AppOp code).
-     * @param uid Effective multi-user Linux UID (shape: scalar Int, units: Android UID).
-     * @param packageName Target package name (shape: scalar String, units: package name).
-     * @param dedicatedUid True when exactly one package shares this UID (shape: scalar Boolean, units: flag).
-     * @param dryRun True to audit without mutating AppOps state (shape: scalar Boolean, units: flag).
-     * @return Enforcement outcome describing status, UID recovery, and errors (shape: scalar Outcome, units: outcome record).
-     */
+    /** Ensures an AppOp evaluates to MODE_ALLOWED, resolving blocking UID modes on dedicated UIDs. */
     fun ensureAllowed(
         appOpsGateway: AppOpsGateway,
         opCode: Int,
