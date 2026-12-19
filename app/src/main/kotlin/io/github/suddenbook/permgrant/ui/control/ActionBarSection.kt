@@ -6,10 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -19,7 +15,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import io.github.suddenbook.permgrant.R
 import io.github.suddenbook.permgrant.model.StageProgressUpdate
 
 /** Renders the primary Grant All and secondary Audit (Dry Run) action buttons plus live run progress. */
@@ -49,7 +47,7 @@ fun ActionBarSection(
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.DoneAll,
+                        painter = painterResource(R.drawable.ic_done_all),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -65,7 +63,7 @@ fun ActionBarSection(
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.FactCheck,
+                        painter = painterResource(R.drawable.ic_fact_check),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -109,7 +107,7 @@ fun ActionBarSection(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Close,
+                    painter = painterResource(R.drawable.ic_close),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

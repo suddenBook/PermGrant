@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -24,7 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import io.github.suddenbook.permgrant.R
 import io.github.suddenbook.permgrant.model.BatchRunReport
 
 /** Displays the structured per-user, per-stage execution or audit report with Copy and Share actions. */
@@ -132,7 +131,7 @@ fun ReportScreen(
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
+                        painter = painterResource(R.drawable.ic_content_copy),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -147,7 +146,7 @@ fun ReportScreen(
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Share,
+                        painter = painterResource(R.drawable.ic_share),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

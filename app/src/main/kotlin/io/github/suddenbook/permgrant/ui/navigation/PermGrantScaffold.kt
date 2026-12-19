@@ -6,10 +6,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Assessment
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -27,10 +23,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import io.github.suddenbook.permgrant.R
 import io.github.suddenbook.permgrant.core.formatBatchRunReportText
 import io.github.suddenbook.permgrant.model.BatchRunReport
 import io.github.suddenbook.permgrant.ui.control.ControlScreen
@@ -130,19 +128,19 @@ fun PermGrantScaffold(
                 NavigationBarItem(
                     selected = currentDestination == PermGrantDestination.Control,
                     onClick = { switchTab(PermGrantDestination.Control) },
-                    icon = { Icon(imageVector = Icons.Outlined.Tune, contentDescription = null) },
+                    icon = { Icon(painter = painterResource(R.drawable.ic_tune), contentDescription = null) },
                     label = { Text("Control") },
                 )
                 NavigationBarItem(
                     selected = currentDestination == PermGrantDestination.Exclusions,
                     onClick = { switchTab(PermGrantDestination.Exclusions) },
-                    icon = { Icon(imageVector = Icons.Outlined.Block, contentDescription = null) },
+                    icon = { Icon(painter = painterResource(R.drawable.ic_block), contentDescription = null) },
                     label = { Text("Exclusions") },
                 )
                 NavigationBarItem(
                     selected = currentDestination == PermGrantDestination.Report,
                     onClick = { switchTab(PermGrantDestination.Report) },
-                    icon = { Icon(imageVector = Icons.Outlined.Assessment, contentDescription = null) },
+                    icon = { Icon(painter = painterResource(R.drawable.ic_analytics), contentDescription = null) },
                     label = { Text("Report") },
                 )
             }

@@ -6,15 +6,15 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import io.github.suddenbook.permgrant.R
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
 
 /** Displays Material 3 filter chips controlling package and multi-user scope for batch runs. */
@@ -87,7 +87,7 @@ private fun ScopeChip(
         leadingIcon = if (selected) {
             {
                 Icon(
-                    imageVector = Icons.Outlined.Check,
+                    painter = painterResource(R.drawable.ic_check),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )

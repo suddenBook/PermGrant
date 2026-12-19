@@ -3,8 +3,6 @@ package io.github.suddenbook.permgrant.ui.control
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -12,6 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import io.github.suddenbook.permgrant.R
 
 /** Prompts for explicit confirmation before enabling hazardous system-altering AppOps overrides. */
 @Composable
@@ -23,7 +23,7 @@ fun HazardousOpsDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = Icons.Outlined.WarningAmber,
+                painter = painterResource(R.drawable.ic_warning),
                 contentDescription = null,
             )
         },

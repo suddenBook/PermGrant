@@ -17,10 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Clear
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -33,7 +29,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import io.github.suddenbook.permgrant.R
 import io.github.suddenbook.permgrant.ui.state.ExclusionsFilterMode
 import io.github.suddenbook.permgrant.ui.state.PermGrantUiState
 
@@ -71,7 +69,7 @@ fun ExclusionsScreen(
                 placeholder = { Text("Search app name or package") },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Outlined.Search,
+                        painter = painterResource(R.drawable.ic_search),
                         contentDescription = null,
                     )
                 },
@@ -79,7 +77,7 @@ fun ExclusionsScreen(
                     if (queryState.text.isNotEmpty()) {
                         IconButton(onClick = { queryState.clearText() }) {
                             Icon(
-                                imageVector = Icons.Outlined.Clear,
+                                painter = painterResource(R.drawable.ic_close),
                                 contentDescription = "Clear search",
                             )
                         }
@@ -124,7 +122,7 @@ fun ExclusionsScreen(
                     }
                     IconButton(onClick = onReloadApps, enabled = !uiState.isLoadingApps) {
                         Icon(
-                            imageVector = Icons.Outlined.Refresh,
+                            painter = painterResource(R.drawable.ic_refresh),
                             contentDescription = "Reload installed packages",
                             modifier = Modifier.size(20.dp),
                         )
