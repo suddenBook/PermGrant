@@ -18,15 +18,6 @@ object ReflectionMethodResolver {
         targetClass.getDeclaredMethod(methodName, *parameterTypes).apply { isAccessible = true }
     }.getOrNull()
 
-    /** Scans all accessible methods matching a name and parameter-type predicate. */
-    fun findMatchingMethod(
-        targetClass: Class<*>,
-        methodName: String,
-        predicate: (Array<Class<*>>) -> Boolean,
-    ): Method? = targetClass.methods.firstOrNull { method ->
-        method.name == methodName && predicate(method.parameterTypes)
-    }?.apply { isAccessible = true }
-
     /** Invokes a reflective method and rethrows the underlying cause instead of InvocationTargetException. */
     fun invokeUnwrapped(method: Method, receiver: Any?, vararg args: Any?): Any? = try {
         method.invoke(receiver, *args)

@@ -10,10 +10,6 @@ object ProtectedProcessGuard {
     fun isSelfPackage(packageName: String, selfPackageName: String?): Boolean =
         !selfPackageName.isNullOrBlank() && packageName == selfPackageName
 
-    /** Checks whether a package runs under a core OS UID (< 10000) or carries FLAG_PERSISTENT. */
-    fun isCoreOrPersistent(app: InstalledAppDescriptor): Boolean =
-        !UidClassifier.isAppUid(app.uid) || app.isPersistent
-
     /**
      * Determines whether a package may safely receive undeclared permission-less or opt-in hazardous AppOps.
      *

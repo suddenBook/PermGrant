@@ -98,8 +98,6 @@ class CoreUtilitiesTest {
         assertTrue(ProtectedProcessGuard.canReceiveUndeclaredOrHazardousAppOps(regularApp))
         assertFalse(ProtectedProcessGuard.canReceiveUndeclaredOrHazardousAppOps(networkStack))
         assertFalse(ProtectedProcessGuard.canReceiveUndeclaredOrHazardousAppOps(systemUi))
-        assertTrue(ProtectedProcessGuard.isCoreOrPersistent(networkStack))
-        assertTrue(ProtectedProcessGuard.isCoreOrPersistent(systemUi))
         assertTrue(ProtectedProcessGuard.isSelfPackage("io.github.suddenbook.permgrant", "io.github.suddenbook.permgrant"))
         assertFalse(ProtectedProcessGuard.isSelfPackage("com.example.app", "io.github.suddenbook.permgrant"))
     }
