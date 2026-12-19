@@ -5,6 +5,7 @@ import io.github.suddenbook.permgrant.model.AppOpDescriptor
 import io.github.suddenbook.permgrant.root.binder.common.BinderServiceLookup
 import io.github.suddenbook.permgrant.root.binder.common.ReflectionMethodResolver
 import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
+import java.lang.reflect.Method
 
 /**
  * Adaptive Binder adapter over AppOpsManager introspection and IAppOpsService ("appops").
@@ -56,6 +57,25 @@ class BinderAppOpsGateway(
         Int::class.javaPrimitiveType!!,
         Int::class.javaPrimitiveType!!,
     ) ?: error("IAppOpsService.setUidMode(int, int, int) not found")
+
+    private val getUidOpsMethod = ReflectionMethodResolver.findMethodOrNull(
+        appOpsService.javaClass,
+        "getUidOps",
+        Int::class.javaPrimitiveType!!,
+        IntArray::class.java,
+    )
+
+    private val getOpsForPackageMethod = ReflectionMethodResolver.findMethodOrNull(
+        appOpsService.javaClass,
+        "getOpsForPackage",
+        Int::class.javaPrimitiveType!!,
+        String::class.java,
+        IntArray::class.java,
+    )
+
+    private val packageOpsEntries = CachedGetter("getOps")
+    private val opEntryCode = CachedGetter("getOp")
+    private val opEntryMode = CachedGetter("getMode")
 
     /** Reflects AppOpsManager's full op table dynamically so future Android versions require zero hardcoding. */
     @SuppressLint("SoonBlockedPrivateApi", "DiscouragedPrivateApi", "PrivateApi")
@@ -133,5 +153,52 @@ class BinderAppOpsGateway(
     /** Writes the UID-level AppOps mode for an operation (caller must guard dedicated UIDs). */
     override fun setUidMode(opCode: Int, uid: Int, mode: Int) {
         ReflectionMethodResolver.invokeUnwrapped(setUidModeMethod, appOpsService, opCode, uid, mode)
+    }
+
+    /** Reads the uid-level modes of a uid through IAppOpsService.getUidOps. */
+    override fun getUidOpModes(uid: Int, opCodes: IntArray): Map<Int, Int>? {
+        val method = getUidOpsMethod ?: return null
+        return storedModesOrNull { ReflectionMethodResolver.invokeUnwrapped(method, appOpsService, uid, opCodes) }
+    }
+
+    /** Reads the package-level modes of a package through IAppOpsService.getOpsForPackage. */
+    override fun getPackageOpModes(uid: Int, packageName: String, opCodes: IntArray): Map<Int, Int>? {
+        val method = getOpsForPackageMethod ?: return null
+        return storedModesOrNull {
+            ReflectionMethodResolver.invokeUnwrapped(method, appOpsService, uid, packageName, opCodes)
+        }
+    }
+
+    /**
+     * Flattens the PackageOps list a batch read returns into op code to mode. The platform answers null when
+     * nothing is stored, which is an empty result; a call or a result that cannot be read yields null.
+     */
+    private inline fun storedModesOrNull(batchRead: () -> Any?): Map<Int, Int>? {
+        try {
+            val batch = batchRead() as List<*>? ?: return emptyMap()
+            val modes = HashMap<Int, Int>()
+            for (packageOps in batch) {
+                val entries = packageOps?.let(packageOpsEntries::read) as List<*>? ?: continue
+                for (entry in entries) {
+                    if (entry == null) continue
+                    modes[opEntryCode.read(entry) as Int] = opEntryMode.read(entry) as Int
+                }
+            }
+            return modes
+        } catch (_: Exception) {
+            return null
+        }
+    }
+
+    /** Resolves a getter of a hidden result class on first use and keeps the handle for the objects that follow. */
+    private class CachedGetter(private val name: String) {
+        @Volatile
+        private var getter: Method? = null
+
+        fun read(target: Any): Any? {
+            val method = getter?.takeIf { it.declaringClass.isInstance(target) }
+                ?: target.javaClass.getMethod(name).apply { isAccessible = true }.also { getter = it }
+            return method.invoke(target)
+        }
     }
 }

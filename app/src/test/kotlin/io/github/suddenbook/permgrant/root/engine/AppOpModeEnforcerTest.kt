@@ -198,6 +198,63 @@ class AppOpModeEnforcerTest {
         assertEquals(1, fake.mutatingCalls.size)
     }
 
+    @Test
+    fun takesTheFirstReadFromTheSnapshotAndEveryReadBackFromThePlatform() {
+        val reader = AppOpModeReader(
+            appOpsGateway = fake,
+            catalog = fake.appOpsCatalog,
+            snapshotSwitchOps = setOf(RUN_IN_BACKGROUND_OP, ALL_FILES_OP),
+            canaryPackagesPerUser = 0,
+        )
+        val enforcer = AppOpModeEnforcer(fake, dryRun = false, followsPermission = { false }, modeReader = reader)
+
+        // Allowed according to the snapshot: no question to the platform about this op.
+        assertEquals(Status.ALREADY_ALLOWED, enforcer.ensureAllowed(RUN_IN_BACKGROUND_OP, sharedUidApp).status)
+        // Not allowed according to the snapshot: asked, written, and read back from the platform.
+        assertEquals(Status.GRANTED, enforcer.ensureAllowed(ALL_FILES_OP, sharedUidApp).status)
+        // The write dropped the snapshot of the uid, so from here on the platform is asked about it.
+        assertEquals(Status.ALREADY_ALLOWED, enforcer.ensureAllowed(ALL_FILES_OP, sharedUidApp).status)
+        assertEquals(Status.ALREADY_ALLOWED, enforcer.ensureAllowed(RUN_IN_BACKGROUND_OP, sharedUidApp).status)
+
+        assertEquals(
+            listOf(
+                "getUidOpModes(10500, [63,92])",
+                "getPackageOpModes(10500, com.example.shared, [63,92])",
+                "checkOperationRaw(92, 10500, com.example.shared)",
+                "setMode(92, 10500, com.example.shared, 0)",
+                "checkOperationRaw(92, 10500, com.example.shared)",
+                "checkOperationRaw(92, 10500, com.example.shared)",
+                "checkOperationRaw(63, 10500, com.example.shared)",
+            ),
+            fake.calls,
+        )
+    }
+
+    @Test
+    fun dropsTheSnapshotOfAUidAlsoWhenItSetsTheInvertedOp() {
+        val reader = AppOpModeReader(
+            appOpsGateway = fake,
+            catalog = fake.appOpsCatalog,
+            snapshotSwitchOps = setOf(RUN_IN_BACKGROUND_OP),
+            canaryPackagesPerUser = 0,
+        )
+        val enforcer = AppOpModeEnforcer(fake, dryRun = false, followsPermission = { false }, modeReader = reader)
+
+        enforcer.ensureAllowed(RUN_IN_BACKGROUND_OP, sharedUidApp)
+        enforcer.setPackageModeIgnored(AUTO_REVOKE_OP, sharedUidApp)
+        enforcer.ensureAllowed(RUN_IN_BACKGROUND_OP, sharedUidApp)
+
+        assertEquals(
+            listOf(
+                "getUidOpModes(10500, [63])",
+                "getPackageOpModes(10500, com.example.shared, [63])",
+                "setMode(97, 10500, com.example.shared, 1)",
+                "checkOperationRaw(63, 10500, com.example.shared)",
+            ),
+            fake.calls,
+        )
+    }
+
     private fun enforcer(
         dryRun: Boolean = false,
         followsPermission: (Int) -> Boolean = { false },

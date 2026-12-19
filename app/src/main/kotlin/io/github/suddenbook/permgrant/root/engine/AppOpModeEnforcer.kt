@@ -13,6 +13,7 @@ class AppOpModeEnforcer(
     private val appOpsGateway: AppOpsGateway,
     private val dryRun: Boolean,
     private val followsPermission: (opCode: Int) -> Boolean,
+    private val modeReader: AppOpModeReader = AppOpModeReader(appOpsGateway),
 ) {
     /** What an audit or an enforcement found or did for one op of one package. */
     data class Outcome(
@@ -52,9 +53,8 @@ class AppOpModeEnforcer(
         }
     }
 
-    /** Reads the mode an op currently evaluates to for an app. */
-    fun currentMode(opCode: Int, app: InstalledAppDescriptor): Int =
-        appOpsGateway.checkOperationRaw(opCode, app.uid, app.packageName)
+    /** Reads the mode an op currently evaluates to for an app, from the run's batch snapshot where that is enough. */
+    fun currentMode(opCode: Int, app: InstalledAppDescriptor): Int = modeReader.read(opCode, app)
 
     /**
      * Sets MODE_IGNORED at package level. Only an op with inverted meaning, where being ignored is the goal, has
@@ -63,6 +63,7 @@ class AppOpModeEnforcer(
     fun setPackageModeIgnored(opCode: Int, app: InstalledAppDescriptor) {
         check(!dryRun) { "an audit must not write AppOps modes" }
         check(!followsPermission(opCode)) { "op $opCode follows a runtime permission and must not be written" }
+        modeReader.onModeWritten(app.uid)
         appOpsGateway.setMode(opCode, app.uid, app.packageName, PermissionFlagConstants.MODE_IGNORED)
     }
 
@@ -74,14 +75,16 @@ class AppOpModeEnforcer(
     ): Outcome {
         if (dryRun) return Outcome(Status.WOULD_GRANT, lastMode = modeBefore)
 
+        // A write makes the snapshot of the uid stale, and what a write achieved is always asked from the platform.
+        modeReader.onModeWritten(app.uid)
         var uidModeWritten = false
         val mode = gatewayCall {
             appOpsGateway.setMode(opCode, app.uid, app.packageName, PermissionFlagConstants.MODE_ALLOWED)
-            var readBack = currentMode(opCode, app)
+            var readBack = appOpsGateway.checkOperationRaw(opCode, app.uid, app.packageName)
             if (!isSatisfied(readBack) && app.hasDedicatedUid) {
                 appOpsGateway.setUidMode(opCode, app.uid, PermissionFlagConstants.MODE_ALLOWED)
                 uidModeWritten = true
-                readBack = currentMode(opCode, app)
+                readBack = appOpsGateway.checkOperationRaw(opCode, app.uid, app.packageName)
             }
             readBack
         }.getOrElse { error ->

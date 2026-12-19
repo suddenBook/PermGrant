@@ -329,6 +329,70 @@ class BatchPermissionEngineTest {
         assertEquals(emptyList<String>(), fake.mutatingCalls)
     }
 
+    @Test
+    fun asksNoModeOpByOpForPackagesWhoseSnapshotShowsEverythingAllowed() {
+        val fake = settledDevice(packageCount = 30)
+        val engine = allStagesEngine(fake)
+
+        val audit = engine.execute(RunConfiguration(stages = EVERYTHING_ENABLED, dryRun = true))
+
+        assertEquals(emptyList<String>(), audit.warnings)
+        assertEquals(0, audit.stageResults.sumOf { it.totalFailed() })
+        // The first twenty packages are checked op by op against the platform; the other ten never are.
+        val askedOpByOp = fake.calls
+            .filter { it.startsWith("checkOperationRaw(") }
+            .map { it.substringAfterLast(", ").removeSuffix(")") }
+            .toSet()
+        assertEquals((0 until 20).map { "com.example.app$it" }.toSet(), askedOpByOp)
+        // One batch read per uid and one per package serve all eight stages.
+        assertEquals(30, fake.calls.count { it.startsWith("getUidOpModes(") })
+        assertEquals(30, fake.calls.count { it.startsWith("getPackageOpModes(") })
+        // Two declared ops and seven permission-less ones are read per package, and all of them are clean.
+        assertEquals(30 * 9, audit.stageResults.first { it.stageId == StageId.APP_OPS }.totalAlreadyClean())
+    }
+
+    @Test
+    fun reportsTheSameResultsWithAndWithoutBatchReads() {
+        for (dryRun in listOf(true, false)) {
+            val withBatchReads = variedDevice(extraSettledPackages = 25)
+            val withoutBatchReads = variedDevice(extraSettledPackages = 25).apply { batchModeReadsSupported = false }
+            val config = RunConfiguration(stages = EVERYTHING_ENABLED, dryRun = dryRun)
+
+            val fast = allStagesEngine(withBatchReads).execute(config)
+            val slow = allStagesEngine(withoutBatchReads).execute(config)
+
+            assertEquals(emptyList<String>(), fast.warnings)
+            assertEquals(emptyList<String>(), slow.warnings)
+            assertEquals(slow.stageResults.map { it.perUserMetrics }, fast.stageResults.map { it.perUserMetrics })
+            assertEquals(withoutBatchReads.mutatingCalls, withBatchReads.mutatingCalls)
+            val rawReads = { device: FakeDeviceGateways -> device.calls.count { it.startsWith("checkOperationRaw(") } }
+            assertTrue(rawReads(withBatchReads) < rawReads(withoutBatchReads))
+            assertEquals(1, withoutBatchReads.calls.count { it.startsWith("getUidOpModes(") })
+        }
+    }
+
+    @Test
+    fun warnsOnceAndReadsOpByOpForTheRestOfTheRunWhenASnapshotDisagreesWithThePlatform() {
+        val suspendedUid = 10_800
+        val fake = settledDevice(packageCount = 30).apply { restrictedUids.add(suspendedUid) }
+        val reference = settledDevice(packageCount = 30).apply {
+            restrictedUids.add(suspendedUid)
+            batchModeReadsSupported = false
+        }
+        val config = RunConfiguration(stages = EVERYTHING_ENABLED, dryRun = true)
+
+        val report = allStagesEngine(fake).execute(config)
+        val expected = allStagesEngine(reference).execute(config)
+
+        assertEquals(1, report.warnings.size)
+        val warning = report.warnings.single()
+        assertTrue(warning, warning.startsWith("AppOps batch reads were switched off for this run: for "))
+        assertTrue(warning, warning.contains(" of com.example.app0 (uid 10800) they gave mode 0 where "))
+        assertEquals(expected.stageResults.map { it.perUserMetrics }, report.stageResults.map { it.perUserMetrics })
+        // After the disagreement no further batch read is issued.
+        assertEquals(1, fake.calls.count { it.startsWith("getUidOpModes(") })
+    }
+
     private fun engineWith(fake: FakeDeviceGateways, vararg stages: PermissionStage) = BatchPermissionEngine(
         userGateway = fake,
         packageGateway = fake,
@@ -361,7 +425,7 @@ class BatchPermissionEngineTest {
      * A device with two users on which every stage has something to do, next to packages that must be left alone:
      * a core uid, a persistent system app, packages sharing a uid, and permissions fixed by the system.
      */
-    private fun variedDevice(): FakeDeviceGateways {
+    private fun variedDevice(extraSettledPackages: Int = 0): FakeDeviceGateways {
         val fake = FakeDeviceGateways()
         fake.activeUsers = listOf(0, 10)
         for (userId in listOf(0, 10)) {
@@ -462,6 +526,48 @@ class BatchPermissionEngineTest {
         }
         fake.hibernatingGlobally.add("com.example.legacy")
         fake.powerWhitelist.add("com.android.systemui")
+        if (extraSettledPackages > 0) {
+            val settled = settledDevice(extraSettledPackages)
+            for (userId in listOf(0, 10)) {
+                fake.packagesByUser.getValue(userId).addAll(
+                    settled.packagesByUser.getValue(0).map { app ->
+                        app.copy(userId = userId, uid = userId * 100_000 + app.uid)
+                    },
+                )
+            }
+        }
+        return fake
+    }
+
+    /**
+     * A single-user device of plain third-party packages that need nothing from the AppOps side: no stored mode
+     * blocks an op, so only ops whose default is not ALLOWED are left to grant.
+     */
+    private fun settledDevice(packageCount: Int): FakeDeviceGateways {
+        val fake = FakeDeviceGateways()
+        val packages = (0 until packageCount).map { index ->
+            InstalledAppDescriptor(
+                packageName = "com.example.app$index",
+                userId = 0,
+                uid = 10_800 + index,
+                isSystemApp = false,
+                targetSdkVersion = 36,
+                requestedPermissions = listOf(
+                    "android.permission.WAKE_LOCK",
+                    "android.permission.SYSTEM_ALERT_WINDOW",
+                    "android.permission.CAMERA",
+                ),
+                hasDedicatedUid = true,
+            )
+        }
+        fake.packagesByUser[0] = packages.toMutableList()
+        for (app in packages) {
+            fake.grantedPermissions.add(Triple(0, app.packageName, "android.permission.WAKE_LOCK"))
+            // Every op a stage reads for this package is stored as allowed, as after an earlier grant run.
+            for (opCode in listOf(15, 24, 58, 87, 89, 91, 99, 119, 128, 129, 167, 182)) {
+                fake.pkgOpModes[Triple(opCode, app.uid, app.packageName)] = PermissionFlagConstants.MODE_ALLOWED
+            }
+        }
         return fake
     }
 

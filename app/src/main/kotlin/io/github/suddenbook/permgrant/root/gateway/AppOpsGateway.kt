@@ -21,4 +21,16 @@ interface AppOpsGateway {
 
     /** Sets the UID-level AppOps mode for an operation (use only on dedicated single-package UIDs). */
     fun setUidMode(opCode: Int, uid: Int, mode: Int)
+
+    /**
+     * Reads in one call the uid-level modes the platform holds for a uid among the given ops; an op without an
+     * entry has none. Null means the batch read is unavailable or failed.
+     */
+    fun getUidOpModes(uid: Int, opCodes: IntArray): Map<Int, Int>? = null
+
+    /**
+     * Reads in one call the package-level modes stored for a package among the given ops; an op without an entry
+     * has none. Null means the batch read is unavailable or failed.
+     */
+    fun getPackageOpModes(uid: Int, packageName: String, opCodes: IntArray): Map<Int, Int>? = null
 }

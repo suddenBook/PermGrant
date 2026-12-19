@@ -4,6 +4,7 @@ import io.github.suddenbook.permgrant.fakes.FakeDeviceGateways
 import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
 import io.github.suddenbook.permgrant.model.RunConfiguration
 import io.github.suddenbook.permgrant.model.StageId
+import io.github.suddenbook.permgrant.model.StageToggleConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,6 +85,31 @@ class StageExecutionContextTest {
         assertFalse(context.followsPermission(63))
         assertFalse(context.followsPermission(9999))
         assertEquals(63, context.findOpCodeByName("RUN_IN_BACKGROUND"))
+    }
+
+    @Test
+    fun batchReadsOnlyTheSwitchOpsAStageMayAskForAndNoneThatFollowAPermission() {
+        val fake = deviceWithPackagesPerUser(0 to 1)
+        val app = fake.packagesByUser.getValue(0).single()
+
+        val defaults = fake.stageContext(RunConfiguration(dryRun = true))
+        defaults.appOps.ensureAllowed(63, app)
+        // Hazardous ops are off by default; WIFI_SCAN, CAMERA and POST_NOTIFICATION follow a permission.
+        assertEquals(
+            "getUidOpModes(10000, [23,24,40,43,63,70,91,92,119,128,129,148])",
+            fake.calls.first { it.startsWith("getUidOpModes(") },
+        )
+
+        fake.calls.clear()
+        val everything = fake.stageContext(
+            RunConfiguration(stages = StageToggleConfig(includeHazardousAppOps = true), dryRun = true),
+        )
+        everything.appOps.ensureAllowed(63, app)
+        // WRITE_ICC_SMS (22) is covered through the op it switches on, WRITE_SMS (15).
+        assertEquals(
+            "getUidOpModes(10000, [15,23,24,40,43,58,63,70,87,89,91,92,99,119,128,129,148,167,178,182])",
+            fake.calls.first { it.startsWith("getUidOpModes(") },
+        )
     }
 
     private fun deviceWithPackagesPerUser(vararg packageCounts: Pair<Int, Int>): FakeDeviceGateways {

@@ -88,6 +88,9 @@ class FakeDeviceGateways :
     /** Uids for which a user restriction or a suspension forces every op to MODE_IGNORED. */
     val restrictedUids: MutableSet<Int> = HashSet()
 
+    /** False models a platform whose batch reads of modes are unavailable. */
+    var batchModeReadsSupported: Boolean = true
+
     val notificationsEnabled: MutableMap<Pair<Int, String>, Boolean> = HashMap()
 
     /** Packages for which enabling notifications has no effect. */
@@ -282,6 +285,28 @@ class FakeDeviceGateways :
         } else {
             uidOpModes[Pair(switchOp, uid)] = mode
         }
+    }
+
+    override fun getUidOpModes(uid: Int, opCodes: IntArray): Map<Int, Int>? {
+        observe("getUidOpModes($uid, [${opCodes.joinToString(",")}])")
+        if (!batchModeReadsSupported) return null
+        // The platform reports a uid-level mode only where it differs from the op default.
+        val modes = HashMap<Int, Int>()
+        for (opCode in opCodes) {
+            val mode = uidLevelMode(opCode, uid) ?: continue
+            if (mode != defaultModeOf(opCode)) modes[opCode] = mode
+        }
+        return modes
+    }
+
+    override fun getPackageOpModes(uid: Int, packageName: String, opCodes: IntArray): Map<Int, Int>? {
+        observe("getPackageOpModes($uid, $packageName, [${opCodes.joinToString(",")}])")
+        if (!batchModeReadsSupported) return null
+        val modes = HashMap<Int, Int>()
+        for (opCode in opCodes) {
+            pkgOpModes[Triple(opCode, uid, packageName)]?.let { modes[opCode] = it }
+        }
+        return modes
     }
 
     override fun areNotificationsEnabledForPackage(packageName: String, uid: Int): Boolean {

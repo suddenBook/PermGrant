@@ -40,12 +40,14 @@ class BatchPermissionEngine(
         val stageResults = ArrayList<StageExecutionResult>()
         val cancellation = RunCancellation(isCancelled)
         var targetUserIds = listOf(SYSTEM_USER_ID)
+        var modeReader: AppOpModeReader? = null
         var stagesStarted = 0
         var aborted = false
 
         try {
             targetUserIds = resolveTargetUsers(config, warnings)
             val context = prepareContext(config, targetUserIds, cancellation, warnings)
+            modeReader = context.opModes
             val enabledStages = stages.filter { stage -> config.stages.isStageEnabled(stage.stageId) }
             for ((stageIndex, stage) in enabledStages.withIndex()) {
                 if (cancellation.shouldStop()) break
@@ -62,6 +64,7 @@ class BatchPermissionEngine(
             aborted = true
             warnings.add("Run aborted, remaining work skipped: ${abort.message}")
         }
+        modeReader?.mismatchWarning?.let(warnings::add)
 
         val flushed = !config.dryRun && !aborted && stagesStarted > 0 && flushAppOps(warnings)
 

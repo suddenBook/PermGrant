@@ -1,5 +1,6 @@
 package io.github.suddenbook.permgrant.root.engine
 
+import io.github.suddenbook.permgrant.core.AppOpSafetyClassifier
 import io.github.suddenbook.permgrant.model.AppOpDescriptor
 import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
 import io.github.suddenbook.permgrant.model.RunConfiguration
@@ -9,8 +10,8 @@ import io.github.suddenbook.permgrant.model.StageUserMetrics
 import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
 
 /**
- * Holds the preloaded device state of one run and what its stages share: the AppOps enforcer, the cancellation
- * signal, and the loop over the targeted users.
+ * Holds the preloaded device state of one run and what its stages share: the AppOps mode reader and enforcer, the
+ * cancellation signal, and the loop over the targeted users.
  */
 class StageExecutionContext(
     val config: RunConfiguration,
@@ -29,8 +30,11 @@ class StageExecutionContext(
     val appOpsByName: Map<String, AppOpDescriptor> =
         appOpsCatalog.filter { it.opName.isNotEmpty() }.associateBy { it.opName }
 
+    /** Answers AppOps mode questions for the run, from one batch read per package where that is enough. */
+    val opModes: AppOpModeReader = AppOpModeReader(appOpsGateway, appOpsCatalog, switchOpsAnyStageReads())
+
     /** Audits and enforces AppOps modes on behalf of every stage of the run. */
-    val appOps: AppOpModeEnforcer = AppOpModeEnforcer(appOpsGateway, config.dryRun, ::followsPermission)
+    val appOps: AppOpModeEnforcer = AppOpModeEnforcer(appOpsGateway, config.dryRun, ::followsPermission, opModes)
 
     /** Resolves an AppOp's numeric opCode by canonical internal name without hardcoding indices. */
     fun findOpCodeByName(opName: String): Int? = appOpsByName[opName]?.opCode
@@ -42,6 +46,25 @@ class StageExecutionContext(
     fun followsPermission(opCode: Int): Boolean {
         val switchOp = appOpsByCode[opCode]?.switchOp?.takeIf { it >= 0 } ?: opCode
         return switchOp in permissionDerivedOpCodes
+    }
+
+    /**
+     * Lists the switch ops whose mode a stage may ask for in this run. Batch reads are limited to them, which keeps
+     * the access history of every other op out of the replies.
+     */
+    private fun switchOpsAnyStageReads(): Set<Int> {
+        val switchOps = HashSet<Int>()
+        for (descriptor in appOpsCatalog) {
+            if (descriptor.switchOp < 0 || followsPermission(descriptor.opCode)) continue
+            val audited = AppOpSafetyClassifier.isAuditedByAnyStage(
+                descriptor = descriptor,
+                tier = AppOpSafetyClassifier.classify(descriptor, appOpsByCode),
+                includeUndeclared = config.stages.includeUndeclaredAppOps,
+                includeHazardous = config.stages.includeHazardousAppOps,
+            )
+            if (audited) switchOps.add(descriptor.switchOp)
+        }
+        return switchOps
     }
 
     /** Asked by every loop before its next unit of work; true once the run is cancelled. */

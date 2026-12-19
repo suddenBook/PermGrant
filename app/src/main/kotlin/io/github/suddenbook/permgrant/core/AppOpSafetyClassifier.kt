@@ -119,6 +119,24 @@ object AppOpSafetyClassifier {
     }
 
     /**
+     * Tells whether any stage may ask for an op's mode under the given toggles: an op owned by a dedicated stage,
+     * a permission-backed op the AppOps stage audits for declaring packages, or one it grants without a permission.
+     * Only those are worth a place in a batch read of modes.
+     */
+    fun isAuditedByAnyStage(
+        descriptor: AppOpDescriptor,
+        tier: AppOpSafetyTier,
+        includeUndeclared: Boolean,
+        includeHazardous: Boolean,
+    ): Boolean = when {
+        tier == AppOpSafetyTier.HARD_BLOCKED -> false
+        isOwnedByDedicatedStage(descriptor.opName) -> true
+        descriptor.permission.isNullOrBlank() ->
+            isEligibleForUndeclaredGrant(descriptor, tier, includeUndeclared, includeHazardous)
+        else -> tier != AppOpSafetyTier.HAZARDOUS_OPT_IN || includeHazardous
+    }
+
+    /**
      * Checks whether an AppOp is semantically applicable to a specific target package.
      *
      * On Android 11+ (API 30+), OP_LEGACY_STORAGE only applies to apps targeting SDK <= 29;

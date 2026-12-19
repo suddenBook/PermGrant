@@ -48,10 +48,12 @@ class BinderFrameworkTypesTest {
     }
 
     @Suppress("unused")
-    private class SyntheticAppOpsService {
+    private class SyntheticAppOpsService(private val storedOps: List<Any>? = null) {
         fun checkOperation(code: Int, uid: Int, packageName: String): Int = 0
         fun setMode(code: Int, uid: Int, packageName: String, mode: Int) = Unit
         fun setUidMode(code: Int, uid: Int, mode: Int) = Unit
+        fun getUidOps(uid: Int, ops: IntArray?): List<Any>? = storedOps
+        fun getOpsForPackage(uid: Int, packageName: String, ops: IntArray?): List<Any>? = storedOps
     }
 
     @Test
@@ -99,4 +101,26 @@ class BinderFrameworkTypesTest {
         assertFalse(catalog.getValue("WIFI_SCAN").isCanonicalForPermission)
         assertFalse(catalog.getValue("RUN_IN_BACKGROUND").isCanonicalForPermission)
     }
+
+    @Test
+    fun readsStoredModesFromThePlatformsOwnPackageOpsAndOpEntryClasses() {
+        val storedOps = listOf(
+            frameworkPackageOps(frameworkOpEntry(op = 63, mode = 1), frameworkOpEntry(op = 92, mode = 0)),
+            frameworkPackageOps(),
+        )
+        val gateway = BinderAppOpsGateway(SyntheticAppOpsService(storedOps))
+
+        assertEquals(mapOf(63 to 1, 92 to 0), gateway.getUidOpModes(10_123, intArrayOf(63, 92)))
+        assertEquals(mapOf(63 to 1, 92 to 0), gateway.getPackageOpModes(10_123, "com.example.app", intArrayOf(63, 92)))
+    }
+
+    private fun frameworkOpEntry(op: Int, mode: Int): Any =
+        Class.forName("android.app.AppOpsManager\$OpEntry")
+            .getConstructor(Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Map::class.java)
+            .newInstance(op, mode, emptyMap<String, Any>())
+
+    private fun frameworkPackageOps(vararg entries: Any): Any =
+        Class.forName("android.app.AppOpsManager\$PackageOps")
+            .getConstructor(String::class.java, Int::class.javaPrimitiveType, List::class.java)
+            .newInstance("com.example.app", 10_123, entries.toList())
 }

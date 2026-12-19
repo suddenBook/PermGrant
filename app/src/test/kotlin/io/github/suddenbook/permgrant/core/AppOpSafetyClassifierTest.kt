@@ -100,6 +100,34 @@ class AppOpSafetyClassifierTest {
     }
 
     @Test
+    fun namesTheOpsAStageMayReadUnderEachCombinationOfToggles() {
+        fun audited(includeUndeclared: Boolean, includeHazardous: Boolean): Set<Int> = catalog
+            .filter { descriptor ->
+                AppOpSafetyClassifier.isAuditedByAnyStage(
+                    descriptor = descriptor,
+                    tier = AppOpSafetyClassifier.classify(descriptor, byCode),
+                    includeUndeclared = includeUndeclared,
+                    includeHazardous = includeHazardous,
+                )
+            }
+            .map { it.opCode }
+            .toSet()
+
+        // Ops of dedicated stages and permission-backed ops are read whatever the toggles say.
+        val always = setOf(0, 10, 11, 23, 24, 26, 40, 43, 63, 70, 92, 119, 128, 129, 148)
+        assertEquals(always, audited(includeUndeclared = false, includeHazardous = false))
+        // The safe permission-less op joins with the undeclared pass.
+        assertEquals(always + 91, audited(includeUndeclared = true, includeHazardous = false))
+        // The hazardous ops, permission-backed or not, join only on opt-in.
+        assertEquals(
+            always + setOf(15, 22, 58, 87, 89, 99, 167, 178, 182),
+            audited(includeUndeclared = false, includeHazardous = true),
+        )
+        // Empty, deprecated, test and inverted slots are never read.
+        assertTrue(audited(includeUndeclared = true, includeHazardous = true).none { it in setOf(96, 97, 132, 141) })
+    }
+
+    @Test
     fun restrictsLegacyStorageApplicabilityToTargetSdk29AndBelow() {
         val legacyStorage = byCode.getValue(87)
         val modernApp = io.github.suddenbook.permgrant.model.InstalledAppDescriptor("com.modern", 0, 10200, false, targetSdkVersion = 36)
