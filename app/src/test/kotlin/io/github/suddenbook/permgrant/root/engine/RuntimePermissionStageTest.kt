@@ -180,7 +180,10 @@ class RuntimePermissionStageTest {
         assertEquals(0, metrics.allowlistedCount)
         assertEquals(1, metrics.failedCount)
         assertEquals(
-            listOf("com.example.full | android.permission.CAMERA -> grant had no effect"),
+            listOf(
+                "com.example.full | android.permission.CAMERA -> grant had no effect " +
+                    "(the permission was allowlisted and stays so)",
+            ),
             metrics.errorSamples,
         )
         assertFalse(Triple(0, app.packageName, "android.permission.CAMERA") in fake.grantedPermissions)
@@ -201,7 +204,8 @@ class RuntimePermissionStageTest {
         assertEquals(
             listOf(
                 "com.example.full | android.permission.CAMERA -> grant had no effect " +
-                    "(grant: SecurityException: package did not request it)",
+                    "(grant: SecurityException: package did not request it; " +
+                    "the permission was allowlisted and stays so)",
             ),
             metrics.errorSamples,
         )

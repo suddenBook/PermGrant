@@ -27,6 +27,9 @@ class AutoRevokeHibernationStage(
         val autoRevokeOp = context.findOpCodeByName("AUTO_REVOKE_PERMISSIONS_IF_UNUSED")
         val exemptHibernationOp = context.findOpCodeByName(EXEMPT_FROM_HIBERNATION_KEY)
 
+        // Global hibernation is one device-wide state per package, settled with the first user that has the package.
+        val globallySettled = HashSet<String>()
+
         return context.runStage(stageId, onProgress) { pass ->
             val metrics = pass.metrics
             val userId = pass.userId
@@ -47,8 +50,7 @@ class AutoRevokeHibernationStage(
                     isHibernating = { hibernationGateway.isHibernatingForUser(app.packageName, userId) },
                     wake = { hibernationGateway.setHibernatingForUser(app.packageName, userId, false) },
                 )
-                // Global hibernation is one device-wide state, settled together with the system user.
-                if (userId == SYSTEM_USER_ID) {
+                if (globallySettled.add(app.packageName)) {
                     wakeIfHibernating(
                         subject = "${app.packageName} (unhibernate global)",
                         key = UNHIBERNATE_GLOBAL_KEY,
@@ -150,7 +152,5 @@ class AutoRevokeHibernationStage(
 
         /** Breakdown key and op name of the hibernation exemption. */
         const val EXEMPT_FROM_HIBERNATION_KEY: String = "SYSTEM_EXEMPT_FROM_HIBERNATION"
-
-        private const val SYSTEM_USER_ID: Int = 0
     }
 }

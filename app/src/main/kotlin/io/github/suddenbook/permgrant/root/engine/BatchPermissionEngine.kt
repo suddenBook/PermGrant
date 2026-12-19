@@ -62,6 +62,7 @@ class BatchPermissionEngine(
             }
         } catch (abort: RunAbortedException) {
             aborted = true
+            abort.partialStage?.let(stageResults::add)
             warnings.add("Run aborted, remaining work skipped: ${abort.message}")
         }
         modeReader?.mismatchWarning?.let(warnings::add)
@@ -100,17 +101,21 @@ class BatchPermissionEngine(
         warnings: MutableList<String>,
     ): StageExecutionContext {
         val packagesByUser = LinkedHashMap<Int, List<InstalledAppDescriptor>>(userIds.size)
+        val partlyScopedUids = HashSet<Int>()
         for (userId in userIds) {
             if (cancellation.shouldStop()) break
             val installed = gatewayCall { packageGateway.getInstalledPackages(userId) }.getOrElse { error ->
                 warnings.add("User $userId package query failed: ${describeError(error)}")
                 emptyList()
             }
-            packagesByUser[userId] = filterPackagesByScope(
+            val scoped = filterPackagesByScope(
                 packages = installed,
                 scope = config.scope,
                 protectedSelfPackageName = selfPackageName,
             )
+            packagesByUser[userId] = scoped
+            val scopedNames = scoped.mapTo(HashSet()) { it.packageName }
+            installed.filterNot { it.packageName in scopedNames }.mapTo(partlyScopedUids) { it.uid }
         }
 
         val appOpsCatalog = if (cancellation.stoppedWork) {
@@ -129,6 +134,7 @@ class BatchPermissionEngine(
             appOpsCatalog = appOpsCatalog,
             appOpsGateway = appOpsGateway,
             permissionDerivedOpCodes = resolveDerivedOps(appOpsCatalog, warnings),
+            partlyScopedUids = partlyScopedUids,
             cancellation = cancellation,
             nowMs = nowMs,
         )
@@ -159,19 +165,33 @@ class BatchPermissionEngine(
         context: StageExecutionContext,
         onProgress: (StageProgressUpdate) -> Unit,
     ): StageExecutionResult {
+        // Stages count per user. Progress is reported across all users of the stage, so it never runs backwards
+        // when the next user starts.
+        val weightByUser = context.userIds.associateWith { userId ->
+            context.packagesByUser[userId]?.size?.coerceAtLeast(1) ?: 1
+        }
+        val doneBeforeUser = HashMap<Int, Int>(weightByUser.size)
+        var stageTotal = 0
+        for (userId in context.userIds) {
+            doneBeforeUser[userId] = stageTotal
+            stageTotal += weightByUser.getValue(userId)
+        }
+
         var lastReportedAtMs = 0L
         return stage.execute(context) { userId, processed, total ->
             val now = nowMs()
             if (processed == total || processed == 1 || now - lastReportedAtMs >= PROGRESS_THROTTLE_MS) {
                 lastReportedAtMs = now
+                val weight = weightByUser[userId] ?: 1
+                val doneForUser = if (total > 0) (processed.coerceIn(0, total).toLong() * weight / total).toInt() else 0
                 onProgress(
                     StageProgressUpdate(
                         stageIndex = stageIndex,
                         totalStages = totalStages,
                         stageId = stage.stageId,
                         currentUserId = userId,
-                        processedPackages = processed,
-                        totalPackages = total,
+                        processedPackages = (doneBeforeUser[userId] ?: 0) + doneForUser,
+                        totalPackages = stageTotal.coerceAtLeast(1),
                     ),
                 )
             }

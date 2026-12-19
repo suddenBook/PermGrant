@@ -345,6 +345,22 @@ class PermGrantViewModelTest {
     }
 
     @Test
+    fun anAbortedGrantIsNotAnnouncedAsComplete() = runTest(testDispatcher) {
+        val vm = newViewModel()
+        advanceUntilIdle()
+        vm.startBatchRun(dryRun = false)
+        advanceUntilIdle()
+
+        session.finishRun(FakeRootSession.sampleReport(dryRun = false, actionable = 3).copy(aborted = true))
+        advanceUntilIdle()
+
+        assertEquals(
+            "Grant aborted after 3 changes: the system stopped answering.",
+            vm.uiState.value.userMessage?.text,
+        )
+    }
+
+    @Test
     fun failedRunShowsItsMessageAndKeepsTheEarlierReport() = runTest(testDispatcher) {
         val vm = newViewModel()
         advanceUntilIdle()

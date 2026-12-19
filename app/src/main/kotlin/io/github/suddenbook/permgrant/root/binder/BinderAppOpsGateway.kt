@@ -91,28 +91,17 @@ class BinderAppOpsGateway(
         val permissionToOpCode = aomClass.getDeclaredMethod("permissionToOpCode", String::class.java)
             .apply { isAccessible = true }
 
-        val descriptors = ArrayList<AppOpDescriptor>(numOp)
-        for (opCode in 0 until numOp) {
-            val opName = runCatching { opToName.invoke(null, opCode) as? String }.getOrNull().orEmpty()
-            val publicName = runCatching { opToPublicName.invoke(null, opCode) as? String }.getOrNull().orEmpty()
-            val permission = runCatching { opToPermission.invoke(null, opCode) as? String }.getOrNull()
-            val defaultMode = runCatching { opToDefaultMode.invoke(null, opCode) as Int }.getOrDefault(1)
-            val switchOp = runCatching { opToSwitch.invoke(null, opCode) as Int }.getOrDefault(-1)
-            val isCanonicalForPermission = permission != null &&
-                runCatching { permissionToOpCode.invoke(null, permission) as Int == opCode }.getOrDefault(false)
-            descriptors.add(
-                AppOpDescriptor(
-                    opCode = opCode,
-                    opName = opName,
-                    publicName = publicName,
-                    permission = permission,
-                    defaultMode = defaultMode,
-                    switchOp = switchOp,
-                    isCanonicalForPermission = isCanonicalForPermission,
-                ),
+        return List(numOp) { opCode ->
+            describeAppOp(
+                opCode = opCode,
+                name = { opToName.invoke(null, it) as String },
+                publicName = { opToPublicName.invoke(null, it) as String? },
+                permission = { opToPermission.invoke(null, it) as String? },
+                defaultMode = { opToDefaultMode.invoke(null, it) as Int },
+                switchOp = { opToSwitch.invoke(null, it) as Int },
+                canonicalOpOf = { permissionToOpCode.invoke(null, it) as Int },
             )
         }
-        return descriptors
     }
 
     /** Reads the effective AppOps mode for an operation, UID, and package. */
@@ -201,4 +190,45 @@ class BinderAppOpsGateway(
             return method.invoke(target)
         }
     }
+}
+
+/** MODE_IGNORED: an op whose table entry is unreadable is not taken to be allowed by default. */
+private const val UNREADABLE_DEFAULT_MODE: Int = 1
+
+/** No switch op, the marker the safety classifier treats as never grantable. */
+private const val UNREADABLE_SWITCH_OP: Int = -1
+
+/**
+ * Builds the descriptor of one op from the platform's op tables. When any lookup fails, the op is described without
+ * a name and without a switch op, which every tier treats as blocked: guessing a missing permission or default mode
+ * could move the op into a tier that grants it.
+ */
+internal fun describeAppOp(
+    opCode: Int,
+    name: (opCode: Int) -> String,
+    publicName: (opCode: Int) -> String?,
+    permission: (opCode: Int) -> String?,
+    defaultMode: (opCode: Int) -> Int,
+    switchOp: (opCode: Int) -> Int,
+    canonicalOpOf: (permission: String) -> Int,
+): AppOpDescriptor = try {
+    val backingPermission = permission(opCode)
+    AppOpDescriptor(
+        opCode = opCode,
+        opName = name(opCode),
+        publicName = publicName(opCode).orEmpty(),
+        permission = backingPermission,
+        defaultMode = defaultMode(opCode),
+        switchOp = switchOp(opCode),
+        isCanonicalForPermission = backingPermission != null && canonicalOpOf(backingPermission) == opCode,
+    )
+} catch (_: Exception) {
+    AppOpDescriptor(
+        opCode = opCode,
+        opName = "",
+        publicName = "",
+        permission = null,
+        defaultMode = UNREADABLE_DEFAULT_MODE,
+        switchOp = UNREADABLE_SWITCH_OP,
+    )
 }

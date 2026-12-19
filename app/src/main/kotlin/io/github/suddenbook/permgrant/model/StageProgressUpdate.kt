@@ -2,7 +2,10 @@ package io.github.suddenbook.permgrant.model
 
 import kotlinx.serialization.Serializable
 
-/** Streams real-time progress from the root engine back to the UI process over AIDL. */
+/**
+ * One progress report of a running stage. The package counts cover every user of the stage together, so they only
+ * ever grow while the stage runs; [currentUserId] names the user being worked on.
+ */
 @Serializable
 data class StageProgressUpdate(
     val stageIndex: Int,

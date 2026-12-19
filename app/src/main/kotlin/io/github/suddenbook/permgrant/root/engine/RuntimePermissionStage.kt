@@ -116,6 +116,7 @@ class RuntimePermissionStage(
             allowlistTried = true
         }
 
+        if (allowlisted) problems.add("the permission was allowlisted and stays so")
         val detail = if (problems.isEmpty()) "" else " (${problems.joinToString("; ")})"
         metrics.fail("$subject -> grant had no effect$detail")
         return false

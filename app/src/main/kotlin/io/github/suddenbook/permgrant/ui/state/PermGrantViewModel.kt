@@ -269,6 +269,8 @@ class PermGrantViewModel(
         val actionable = report.stageResults.sumOf { it.totalActionable() }
         val failed = report.stageResults.sumOf { it.totalFailed() }
         return when {
+            report.aborted && report.dryRun -> "Audit aborted: the system stopped answering."
+            report.aborted -> "Grant aborted after $actionable changes: the system stopped answering."
             report.cancelled -> "Run cancelled."
             report.dryRun -> "Audit complete: $actionable pending items across ${report.userIds.size} user(s)."
             failed > 0 -> "Grant complete: $actionable updated, $failed failed."

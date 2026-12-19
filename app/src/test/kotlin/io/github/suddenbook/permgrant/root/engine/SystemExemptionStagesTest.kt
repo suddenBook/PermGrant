@@ -93,6 +93,28 @@ class SystemExemptionStagesTest {
     }
 
     @Test
+    fun autoRevokeStageWakesAGloballyHibernatingPackageThatOnlyASecondaryUserHas() {
+        val fake = FakeDeviceGateways()
+        val shared = app("com.example.both", 10401)
+        val workOnly = app("com.example.work", 1_010_402, userId = 10)
+        fake.packagesByUser[0] = mutableListOf(shared)
+        fake.packagesByUser[10] = mutableListOf(shared.copy(userId = 10, uid = 1_010_401), workOnly)
+        fake.hibernatingGlobally.add(shared.packageName)
+        fake.hibernatingGlobally.add(workOnly.packageName)
+
+        val result = AutoRevokeHibernationStage(fake, fake).run(fake, dryRun = false)
+
+        assertFalse(fake.isHibernatingGlobally(shared.packageName))
+        assertFalse(fake.isHibernatingGlobally(workOnly.packageName))
+        // The device-wide state is settled once per package, with the first user that has it.
+        val globalWakes = result.perUserMetrics.map { metrics ->
+            metrics.breakdownByKey[AutoRevokeHibernationStage.UNHIBERNATE_GLOBAL_KEY]
+        }
+        assertEquals(listOf(1, 1), globalWakes)
+        assertEquals(2, fake.mutatingCalls.count { it.startsWith("setHibernatingGlobally(") })
+    }
+
+    @Test
     fun autoRevokeStageCountsAnUnsupportedHibernationSetterAndFailedReadsAsFailures() {
         val fake = FakeDeviceGateways()
         val sleeping = app("com.example.sleeping", 10401)

@@ -36,7 +36,11 @@ class BackgroundDataStage(
                     return@forEachPackage
                 }
                 if (auditedUids.add(app.uid)) {
-                    allowMeteredBackgroundData(app, context.config.dryRun, metrics)
+                    if (context.sharesUidWithOutOfScopePackage(app.uid)) {
+                        metrics.skipped(SHARED_UID_OUT_OF_SCOPE_KEY)
+                    } else {
+                        allowMeteredBackgroundData(app, context.config.dryRun, metrics)
+                    }
                 }
                 for ((opName, opCode) in backgroundOps) {
                     metrics.record(context.appOps.ensureAllowed(opCode, app), app.packageName, opName)
@@ -73,6 +77,9 @@ class BackgroundDataStage(
     companion object {
         /** Breakdown key for uids whose metered background data restriction was or would be lifted. */
         const val UNRESTRICTED_DATA_KEY: String = "UNRESTRICTED_BACKGROUND_DATA"
+
+        /** Breakdown key for uids left alone because a package outside the run's scope shares them. */
+        const val SHARED_UID_OUT_OF_SCOPE_KEY: String = "SHARED_UID_OUT_OF_SCOPE"
 
         private const val HEX_RADIX: Int = 16
 

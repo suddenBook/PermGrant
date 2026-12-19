@@ -20,6 +20,7 @@ class StageExecutionContext(
     val appOpsCatalog: List<AppOpDescriptor>,
     appOpsGateway: AppOpsGateway,
     val permissionDerivedOpCodes: Set<Int> = emptySet(),
+    private val partlyScopedUids: Set<Int> = emptySet(),
     private val cancellation: RunCancellation = RunCancellation(),
     val nowMs: () -> Long = { System.currentTimeMillis() },
 ) {
@@ -67,12 +68,19 @@ class StageExecutionContext(
         return switchOps
     }
 
+    /**
+     * Tells whether a uid also hosts a package the run must not touch, because the user excluded it or its category
+     * is out of scope. A change that applies to the whole uid would reach that package as well.
+     */
+    fun sharesUidWithOutOfScopePackage(uid: Int): Boolean = uid in partlyScopedUids
+
     /** Asked by every loop before its next unit of work; true once the run is cancelled. */
     fun shouldStop(): Boolean = cancellation.shouldStop()
 
     /**
      * Runs a stage's work for each targeted user until the run is cancelled and assembles the stage result. A user
-     * whose pass was cut short still reports what it got to.
+     * whose pass was cut short, by a cancel, an abort or an unexpected error, still reports what it got to, so no
+     * change that was already made goes missing from the report.
      */
     fun runStage(
         stageId: StageId,
@@ -81,17 +89,27 @@ class StageExecutionContext(
     ): StageExecutionResult {
         val startMs = nowMs()
         val perUserMetrics = ArrayList<StageUserMetrics>(userIds.size)
-        for (userId in userIds) {
-            if (shouldStop()) break
-            val pass = StageUserPass(userId, packagesByUser[userId].orEmpty(), this, onProgress)
-            perUser(pass)
-            perUserMetrics.add(pass.metrics.build())
-        }
-        return StageExecutionResult(
+        fun result() = StageExecutionResult(
             stageId = stageId,
             dryRun = config.dryRun,
             elapsedMs = (nowMs() - startMs).coerceAtLeast(0L),
             perUserMetrics = perUserMetrics,
         )
+
+        for (userId in userIds) {
+            if (shouldStop()) break
+            val pass = StageUserPass(userId, packagesByUser[userId].orEmpty(), this, onProgress)
+            try {
+                perUser(pass)
+            } catch (abort: RunAbortedException) {
+                perUserMetrics.add(pass.metrics.build())
+                abort.partialStage = result()
+                throw abort
+            } catch (error: Exception) {
+                pass.metrics.fail("user $userId: the stage stopped unexpectedly", error)
+            }
+            perUserMetrics.add(pass.metrics.build())
+        }
+        return result()
     }
 }

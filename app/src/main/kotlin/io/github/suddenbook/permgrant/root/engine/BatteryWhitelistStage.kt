@@ -45,6 +45,9 @@ class BatteryWhitelistStage(
                 if (listed != null && settledPackages.add(app.packageName)) {
                     when {
                         app.packageName in listed -> metrics.clean()
+                        // The whitelist exempts the whole app id, which would reach an excluded package sharing it.
+                        context.sharesUidWithOutOfScopePackage(app.uid) ->
+                            metrics.skipped(BackgroundDataStage.SHARED_UID_OUT_OF_SCOPE_KEY)
                         dryRun -> metrics.actionable(WHITELIST_KEY)
                         else -> pending.add(app.packageName)
                     }

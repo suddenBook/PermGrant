@@ -38,6 +38,30 @@ class StageExecutionContextTest {
     }
 
     @Test
+    fun countsAPassThatBreaksUnexpectedlyAndStillRunsTheOtherUsers() {
+        val fake = deviceWithPackagesPerUser(0 to 2, 10 to 2)
+        val context = fake.stageContext(RunConfiguration(dryRun = false))
+
+        val result = context.runStage(StageId.APP_OPS, { _, _, _ -> }) { pass ->
+            pass.forEachPackage { app ->
+                pass.metrics.actionable()
+                check(pass.userId != 0 || app.packageName != "app1") { "unexpected state" }
+            }
+        }
+
+        val (broken, intact) = result.perUserMetrics
+        // What the broken pass had done stays counted, next to the failure that ended it.
+        assertEquals(2, broken.actionableCount)
+        assertEquals(1, broken.failedCount)
+        assertEquals(
+            listOf("user 0: the stage stopped unexpectedly -> IllegalStateException: unexpected state"),
+            broken.errorSamples,
+        )
+        assertEquals(2, intact.actionableCount)
+        assertEquals(0, intact.failedCount)
+    }
+
+    @Test
     fun stopsBeforeTheNextPackageAndTheNextUserOnceCancelled() {
         val fake = deviceWithPackagesPerUser(0 to 3, 10 to 3)
         val visited = ArrayList<String>()

@@ -182,13 +182,95 @@ class BatchPermissionEngineTest {
 
         assertTrue(report.aborted)
         assertFalse(report.cancelled)
-        assertEquals(listOf(StageId.RUNTIME_PERMISSIONS), report.stageResults.map { it.stageId })
+        // The interrupted stage is kept with what it had counted, which here is nothing yet.
+        assertEquals(
+            listOf(StageId.RUNTIME_PERMISSIONS, StageId.NOTIFICATIONS),
+            report.stageResults.map { it.stageId },
+        )
+        assertEquals(2, report.stageResults[0].totalActionable())
+        assertEquals(0, report.stageResults[1].perUserMetrics.single().packagesEvaluated)
         assertEquals(1, report.warnings.size)
         assertTrue(report.warnings.single().startsWith("Run aborted, remaining work skipped: SystemServer died"))
         assertFalse(report.appOpsFlushed)
         assertEquals(0, fake.flushCallCount)
         assertEquals(1, fake.calls.count { it.startsWith("areNotificationsEnabledForPackage(") })
         assertTrue(fake.calls.none { it.startsWith("getUidPolicy(") })
+    }
+
+    @Test
+    fun keepsTheChangesOfTheStageThatWasRunningWhenSystemServerDied() {
+        val fake = FakeDeviceGateways()
+        fake.packagesByUser[0] = mutableListOf(
+            InstalledAppDescriptor("com.example.one", 0, 10510, false, 36, listOf("android.permission.CAMERA")),
+            InstalledAppDescriptor("com.example.two", 0, 10511, false, 36, listOf("android.permission.CAMERA")),
+        )
+        // The first package is granted, then SystemServer dies on the first read for the second one.
+        fake.failCalls("checkPermission(android.permission.CAMERA, com.example.two,") { DeadObjectException() }
+        val engine = engineWith(fake, RuntimePermissionStage(fake, fake), NotificationStage(fake))
+
+        val report = engine.execute(RunConfiguration(dryRun = false))
+
+        assertTrue(report.aborted)
+        val interrupted = report.stageResults.single()
+        assertEquals(StageId.RUNTIME_PERMISSIONS, interrupted.stageId)
+        assertEquals(1, interrupted.totalActionable())
+        assertEquals(1, interrupted.perUserMetrics.single().packagesEvaluated)
+        assertTrue(Triple(0, "com.example.one", "android.permission.CAMERA") in fake.grantedPermissions)
+        assertEquals(0, fake.flushCallCount)
+    }
+
+    @Test
+    fun leavesUidWideSettingsAloneWhenAnExcludedPackageSharesTheUid() {
+        val fake = FakeDeviceGateways()
+        val excluded = InstalledAppDescriptor("com.example.shared.kept.out", 0, 10_702, false, 36)
+        val inScope = InstalledAppDescriptor("com.example.shared.in", 0, 10_702, false, 36)
+        val alone = InstalledAppDescriptor("com.example.alone", 0, 10_703, false, 36, hasDedicatedUid = true)
+        fake.packagesByUser[0] = mutableListOf(excluded, inScope, alone)
+        val engine = engineWith(fake, BackgroundDataStage(fake), BatteryWhitelistStage(fake))
+        val config = RunConfiguration(
+            scope = GrantScopeConfig(excludedPackages = setOf(excluded.packageName)),
+            stages = EVERYTHING_ENABLED,
+            dryRun = false,
+        )
+
+        val report = engine.execute(config)
+
+        // A network policy and a Doze exemption apply to the whole uid, so they would reach the excluded package.
+        assertTrue(fake.mutatingCalls.none { it.startsWith("setUidPolicy(10702,") })
+        assertTrue(fake.mutatingCalls.any { it.startsWith("setUidPolicy(10703,") })
+        assertEquals(
+            listOf("addPowerSaveWhitelistApps(com.example.alone)"),
+            fake.mutatingCalls.filter { it.startsWith("addPowerSaveWhitelistApps(") },
+        )
+        for (stage in report.stageResults) {
+            val metrics = stage.perUserMetrics.single()
+            assertEquals(1, metrics.breakdownByKey[BackgroundDataStage.SHARED_UID_OUT_OF_SCOPE_KEY])
+            assertEquals(0, metrics.failedCount)
+        }
+    }
+
+    @Test
+    fun reportsProgressAcrossTheUsersOfAStageWithoutEverGoingBackwards() {
+        val fake = FakeDeviceGateways()
+        fake.activeUsers = listOf(0, 10, 11)
+        for ((userId, count) in listOf(0 to 4, 10 to 0, 11 to 3)) {
+            fake.packagesByUser[userId] = (0 until count).mapTo(ArrayList()) { index ->
+                InstalledAppDescriptor("com.example.app$index", userId, userId * 100_000 + 10_600 + index, false, 36)
+            }
+        }
+        val engine = engineWith(fake, NotificationStage(fake), BackgroundDataStage(fake))
+        val progress = ArrayList<StageProgressUpdate>()
+
+        engine.execute(RunConfiguration(dryRun = true), onProgress = { progress.add(it) })
+
+        for (stageIndex in 0..1) {
+            val ofStage = progress.filter { it.stageIndex == stageIndex }
+            // Four packages, one unit for the user without packages, three packages.
+            assertTrue(ofStage.all { it.totalPackages == 8 })
+            assertEquals(ofStage.map { it.processedPackages }.sorted(), ofStage.map { it.processedPackages })
+            assertEquals(8, ofStage.last().processedPackages)
+            assertEquals(listOf(0, 10, 11), ofStage.map { it.currentUserId }.distinct())
+        }
     }
 
     @Test

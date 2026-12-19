@@ -9,8 +9,9 @@ import kotlinx.coroutines.flow.StateFlow
  * The one connection to the root service, shared by the whole process.
  *
  * ViewModels attach for as long as they live. The session keeps the service bound while someone is attached or a
- * run is under way, so a grant is never cut short because the screen went away. Every function is meant to be
- * called on the main thread.
+ * run is under way, so a grant is not cut short because the screen went away. It does not outlive the app process:
+ * the root process ends with it, and a run in progress stops where it was. Every function is meant to be called on
+ * the main thread.
  */
 interface RootSession {
     val connection: StateFlow<RootConnectionState>
