@@ -59,4 +59,4 @@ The UI process is unprivileged. A libsu `RootService` runs as uid 0, makes every
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE).
+GPL-3.0-or-later, see [LICENSE](LICENSE). The interface icons are [Material Symbols](https://github.com/google/material-design-icons) by Google, used under the Apache License 2.0.
