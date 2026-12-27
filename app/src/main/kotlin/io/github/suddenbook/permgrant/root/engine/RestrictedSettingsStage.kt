@@ -82,7 +82,7 @@ class RestrictedSettingsStage(
     private fun isRestricted(packageName: String, userId: Int): Boolean =
         enhancedConfirmationGateway.isRestricted(
             packageName = packageName,
-            settingIdentifier = PermissionFlagConstants.ECM_PROBE_SETTING_ACCESSIBILITY,
+            settingIdentifier = PermissionFlagConstants.ECM_PROBE_SETTING_NOTIFICATION_ACCESS,
             userId = userId,
         )
 

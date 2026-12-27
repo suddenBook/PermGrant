@@ -122,6 +122,9 @@ class FakeDeviceGateways :
     var ecmSupportedFlag: Boolean = true
     val ecmRestricted: MutableSet<Pair<Int, String>> = HashSet()
 
+    /** Settings the platform locks for every app, as it does with a few while an unknown number is calling. */
+    val ecmSettingsLockedForEveryone: MutableSet<String> = HashSet()
+
     val uidNetPolicies: MutableMap<Int, Int> = HashMap()
 
     /** Uids whose network policy the platform leaves unchanged. */
@@ -382,7 +385,7 @@ class FakeDeviceGateways :
 
     override fun isRestricted(packageName: String, settingIdentifier: String, userId: Int): Boolean {
         observe("isRestricted($packageName, $settingIdentifier, $userId)")
-        return Pair(userId, packageName) in ecmRestricted
+        return settingIdentifier in ecmSettingsLockedForEveryone || Pair(userId, packageName) in ecmRestricted
     }
 
     override fun clearRestriction(packageName: String, userId: Int) {

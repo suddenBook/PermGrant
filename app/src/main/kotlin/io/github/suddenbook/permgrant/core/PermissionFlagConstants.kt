@@ -86,8 +86,11 @@ object PermissionFlagConstants {
     /** Android permission governing Do Not Disturb / Notification Policy access. */
     const val PERMISSION_ACCESS_NOTIFICATION_POLICY: String = "android.permission.ACCESS_NOTIFICATION_POLICY"
 
-    /** Sentinel setting identifier probed against Enhanced Confirmation Mode. */
-    const val ECM_PROBE_SETTING_ACCESSIBILITY: String = "android:bind_accessibility_service"
+    /**
+     * Sentinel setting identifier probed against Enhanced Confirmation Mode. The platform guards this one per package
+     * and in no other way. The one for accessibility it also locks for every app while an unknown number is calling.
+     */
+    const val ECM_PROBE_SETTING_NOTIFICATION_ACCESS: String = "android:access_notifications"
 
     /** Default subprocess timeout protecting root shell fallback helpers from hangs. */
     const val PROCESS_TIMEOUT_SECONDS: Long = 15L

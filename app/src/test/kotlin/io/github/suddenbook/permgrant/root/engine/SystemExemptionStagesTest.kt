@@ -175,7 +175,9 @@ class SystemExemptionStagesTest {
             mapOf(RestrictedSettingsStage.ECM_KEY to 1, RestrictedSettingsStage.RESTRICTED_SETTINGS_KEY to 1),
             result.perUserMetrics.single().breakdownByKey,
         )
-        assertFalse(fake.isRestricted(app.packageName, PermissionFlagConstants.ECM_PROBE_SETTING_ACCESSIBILITY, 0))
+        assertFalse(
+            fake.isRestricted(app.packageName, PermissionFlagConstants.ECM_PROBE_SETTING_NOTIFICATION_ACCESS, 0),
+        )
         assertEquals(PermissionFlagConstants.MODE_ALLOWED, fake.checkOperation(119, app.uid, app.packageName))
 
         // Without the ECM service only the op is handled.
@@ -186,6 +188,22 @@ class SystemExemptionStagesTest {
         val legacyResult = RestrictedSettingsStage(legacy).run(legacy, dryRun = false)
         assertEquals(1, legacyResult.totalActionable())
         assertTrue(legacy.calls.none { it.startsWith("isRestricted(") || it.startsWith("clearRestriction(") })
+    }
+
+    @Test
+    fun restrictedSettingsStageBlamesNoAppForWhatACallFromAnUnknownNumberLocks() {
+        val fake = FakeDeviceGateways()
+        val app = app("com.example.ordinary", 10402)
+        fake.packagesByUser[0] = mutableListOf(app)
+        fake.pkgOpModes[Triple(119, app.uid, app.packageName)] = PermissionFlagConstants.MODE_ALLOWED
+        // What Android 16 keeps from every app until such a call is over.
+        fake.ecmSettingsLockedForEveryone +=
+            listOf("android:bind_accessibility_service", "android:request_install_packages")
+
+        val audit = RestrictedSettingsStage(fake).run(fake, dryRun = true).perUserMetrics.single()
+
+        assertEquals(1, audit.alreadyCleanCount)
+        assertEquals(0, audit.actionableCount)
     }
 
     @Test
