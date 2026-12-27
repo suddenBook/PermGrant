@@ -55,6 +55,7 @@ class RootEngineGraph(
             appOpsPersistenceGateway = persistenceGateway,
             stages = createStages(),
             selfPackageName = selfPackageName,
+            hiddenAppsGateway = hyperOs?.hiddenAppsGateway,
         )
     }
 

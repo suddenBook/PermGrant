@@ -105,6 +105,20 @@ class RuntimePermissionStageTest {
     }
 
     @Test
+    fun leavesOnlyThePermissionToPostAloneWhenTheNotificationsOfAnAppAreHidden() {
+        val fake = FakeDeviceGateways()
+        val app = app(fake, PermissionFlagConstants.PERMISSION_POST_NOTIFICATIONS, "android.permission.CAMERA")
+        fake.packagesByUser[0] = mutableListOf(app.copy(hasHiddenNotifications = true))
+
+        for (dryRun in listOf(true, false)) {
+            val metrics = runStage(fake, dryRun)
+            assertEquals(mapOf(NotificationStage.HIDDEN_KEY to 1), metrics.breakdownByKey)
+            assertEquals(1, metrics.actionableCount)
+        }
+        assertEquals(setOf(Triple(0, app.packageName, "android.permission.CAMERA")), fake.grantedPermissions)
+    }
+
+    @Test
     fun allowlistsARestrictedPermissionBeforeItsFirstGrantWhenTheFlagsRevealTheRestriction() {
         val fake = FakeDeviceGateways()
         val app = app(fake, "android.permission.READ_SMS")

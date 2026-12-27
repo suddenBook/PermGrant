@@ -10,6 +10,7 @@ import io.github.suddenbook.permgrant.model.StageExecutionResult
 import io.github.suddenbook.permgrant.model.StageProgressUpdate
 import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
 import io.github.suddenbook.permgrant.root.gateway.AppOpsPersistenceGateway
+import io.github.suddenbook.permgrant.root.gateway.HiddenAppsGateway
 import io.github.suddenbook.permgrant.root.gateway.PackageGateway
 import io.github.suddenbook.permgrant.root.gateway.PermissionGateway
 import io.github.suddenbook.permgrant.root.gateway.UserGateway
@@ -18,6 +19,8 @@ import io.github.suddenbook.permgrant.root.gateway.UserGateway
  * Orchestrates all enabled permission stages across active Android user profiles with live progress,
  * cooperative cancellation, and automatic AppOps disk flushing after mutating runs. A run ends early, without
  * persistence, when SystemServer dies under it.
+ *
+ * @param hiddenAppsGateway null on a device that offers no way to hide an app together with its notifications.
  */
 class BatchPermissionEngine(
     private val userGateway: UserGateway,
@@ -28,6 +31,7 @@ class BatchPermissionEngine(
     private val stages: List<PermissionStage>,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val selfPackageName: String? = null,
+    private val hiddenAppsGateway: HiddenAppsGateway? = null,
 ) {
     /** Runs either a read-only audit or a full mutating permission grant pass for enabled stages. */
     fun execute(
@@ -113,7 +117,7 @@ class BatchPermissionEngine(
                 scope = config.scope,
                 protectedSelfPackageName = selfPackageName,
             )
-            packagesByUser[userId] = scoped
+            packagesByUser[userId] = markHiddenNotifications(scoped, userId, warnings)
             val scopedNames = scoped.mapTo(HashSet()) { it.packageName }
             installed.filterNot { it.packageName in scopedNames }.mapTo(partlyScopedUids) { it.uid }
         }
@@ -138,6 +142,20 @@ class BatchPermissionEngine(
             cancellation = cancellation,
             nowMs = nowMs,
         )
+    }
+
+    /** Marks the apps whose notifications the user hides. Without an answer none is marked, which treats all alike. */
+    private fun markHiddenNotifications(
+        packages: List<InstalledAppDescriptor>,
+        userId: Int,
+        warnings: MutableList<String>,
+    ): List<InstalledAppDescriptor> {
+        if (hiddenAppsGateway == null) return packages
+        val hidden = gatewayCall { hiddenAppsGateway.listPackagesWithHiddenNotifications(userId) }.getOrElse { error ->
+            warnings.add("User $userId hidden apps query failed, none counts as hidden: ${describeError(error)}")
+            return packages
+        }
+        return packages.map { app -> if (app.packageName in hidden) app.copy(hasHiddenNotifications = true) else app }
     }
 
     /** An op whose permission cannot be looked up is treated as derived, the choice that leads to no write. */

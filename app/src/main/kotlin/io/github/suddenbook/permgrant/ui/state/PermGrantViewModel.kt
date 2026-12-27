@@ -200,6 +200,11 @@ class PermGrantViewModel(
         changeSettings { it.copy(stages = it.stages.copy(includeSensitiveHyperOsSwitches = enabled)) }
     }
 
+    /** Toggles whether the notification display stage covers sound and vibration too. */
+    fun setIncludeNotificationSounds(enabled: Boolean) {
+        changeSettings { it.copy(stages = it.stages.copy(includeNotificationSounds = enabled)) }
+    }
+
     /** Requests enabling or disabling the hazardous AppOps override; enabling opens the confirmation dialog first. */
     fun requestHazardousAppOpsToggle(enabled: Boolean) {
         if (enabled) {

@@ -160,6 +160,7 @@ private fun TabContent(
             onConfirmHazardousOps = actions.onConfirmHazardousOps,
             onDismissHazardousOps = actions.onDismissHazardousOps,
             onToggleSensitiveHyperOsSwitches = actions.onToggleSensitiveHyperOsSwitches,
+            onToggleNotificationSounds = actions.onToggleNotificationSounds,
             modifier = modifier,
         )
 

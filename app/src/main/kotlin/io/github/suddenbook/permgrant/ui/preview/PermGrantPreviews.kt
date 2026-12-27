@@ -112,6 +112,7 @@ private fun ControlScreenPreview() {
             onConfirmHazardousOps = {},
             onDismissHazardousOps = {},
             onToggleSensitiveHyperOsSwitches = {},
+            onToggleNotificationSounds = {},
         )
     }
 }
@@ -165,6 +166,7 @@ private fun previewActions() = PermGrantActions(
     onConfirmHazardousOps = {},
     onDismissHazardousOps = {},
     onToggleSensitiveHyperOsSwitches = {},
+    onToggleNotificationSounds = {},
     onFilterChange = {},
     onToggleExclusion = {},
     onClearAllExclusions = {},
@@ -229,6 +231,7 @@ private fun previewHyperOsUiState(): PermGrantUiState = previewUiState().let { s
             StageId.HYPEROS_PERMISSIONS to 640,
             StageId.HYPEROS_AUTOSTART to 87,
             StageId.HYPEROS_GRANT_RECORD to 112,
+            StageId.HYPEROS_NOTIFICATION_DISPLAY to 214,
         ),
     )
 }

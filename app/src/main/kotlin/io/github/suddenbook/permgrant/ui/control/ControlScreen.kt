@@ -44,6 +44,7 @@ fun ControlScreen(
     onConfirmHazardousOps: () -> Unit,
     onDismissHazardousOps: () -> Unit,
     onToggleSensitiveHyperOsSwitches: (Boolean) -> Unit,
+    onToggleNotificationSounds: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val controlsEditable = !uiState.isRunning
@@ -105,6 +106,7 @@ fun ControlScreen(
                 onToggleUndeclaredAppOps = onToggleUndeclaredAppOps,
                 onRequestHazardousAppOps = onRequestHazardousAppOps,
                 onToggleSensitiveHyperOsSwitches = onToggleSensitiveHyperOsSwitches,
+                onToggleNotificationSounds = onToggleNotificationSounds,
             )
         }
         stageGroup(title = "Stages", stageIds = androidStages, stageControls = stageControls)
@@ -165,6 +167,7 @@ private fun StageControls(
     onToggleUndeclaredAppOps: (Boolean) -> Unit,
     onRequestHazardousAppOps: (Boolean) -> Unit,
     onToggleSensitiveHyperOsSwitches: (Boolean) -> Unit,
+    onToggleNotificationSounds: (Boolean) -> Unit,
 ) {
     val stages = uiState.settings.stages
     val controlsEditable = !uiState.isRunning
@@ -205,6 +208,13 @@ private fun StageControls(
                 checked = stages.includeSensitiveHyperOsSwitches,
                 enabled = controlsEditable,
                 onCheckedChange = onToggleSensitiveHyperOsSwitches,
+            )
+            StageId.HYPEROS_NOTIFICATION_DISPLAY -> SubSwitchRow(
+                title = "Include sound and vibration",
+                supportingText = "Notifications may also sound and vibrate. Channels an app made silent stay silent",
+                checked = stages.includeNotificationSounds,
+                enabled = controlsEditable,
+                onCheckedChange = onToggleNotificationSounds,
             )
             else -> Unit
         }

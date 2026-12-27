@@ -36,6 +36,21 @@ class NotificationStagesTest {
     }
 
     @Test
+    fun leavesAppsAloneWhoseNotificationsAreHidden() {
+        val fake = FakeDeviceGateways()
+        val asking = app("com.example.bank", 10300, PermissionFlagConstants.PERMISSION_POST_NOTIFICATIONS)
+        val legacy = app("com.example.diary", 10301, targetSdk = 31)
+        fake.packagesByUser[0] = listOf(asking, legacy).mapTo(ArrayList()) { it.copy(hasHiddenNotifications = true) }
+
+        for (dryRun in listOf(true, false)) {
+            val metrics = runNotificationStage(fake, dryRun)
+            assertEquals(mapOf(NotificationStage.HIDDEN_KEY to 2), metrics.breakdownByKey)
+            assertEquals(2, statusCount(metrics))
+        }
+        assertEquals(emptyList<String>(), fake.mutatingCalls)
+    }
+
+    @Test
     fun givesEveryPackageExactlyOneStatusAndNeverWritesThePostNotificationOp() {
         val fake = FakeDeviceGateways()
         val enabledEligible = app("com.example.enabled", 10300, PermissionFlagConstants.PERMISSION_POST_NOTIFICATIONS)

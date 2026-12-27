@@ -1,9 +1,12 @@
 package io.github.suddenbook.permgrant.root.engine
 
+import android.app.NotificationManager
 import io.github.suddenbook.permgrant.core.HyperOsRuntimePermissions
 import io.github.suddenbook.permgrant.fakes.FakeDeviceGateways
+import io.github.suddenbook.permgrant.fakes.FakeNotificationDisplay
 import io.github.suddenbook.permgrant.model.BatchRunReport
 import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
+import io.github.suddenbook.permgrant.model.NotificationChannelDescriptor
 import io.github.suddenbook.permgrant.model.RunConfiguration
 import io.github.suddenbook.permgrant.model.StageId
 import io.github.suddenbook.permgrant.model.StageToggleConfig
@@ -40,7 +43,10 @@ class HyperOsEngineTest {
 
                 val audit = device.run(dryRun = true)
                 assertEquals(build, emptyList<String>(), device.fake.mutatingCalls)
+                assertEquals(build, emptyList<String>(), device.display.changes)
                 for (stageId in StageId.entries.filter { it.isHyperOsOnly }) {
+                    // International builds start with every notification switch on.
+                    if (isInternational && stageId == StageId.HYPEROS_NOTIFICATION_DISPLAY) continue
                     assertTrue("$build: $stageId", stageId in pendingStages(audit))
                 }
 
@@ -84,6 +90,28 @@ class HyperOsEngineTest {
         }
     }
 
+    @Test
+    fun aHiddenAppGetsEverythingButItsNotificationsAndIsNotListedAgain() {
+        for (isInternational in listOf(false, true)) {
+            for (isEarlierPermissionManager in listOf(false, true)) {
+                val build = "international=$isInternational, earlier=$isEarlierPermissionManager"
+                val device = Device(app, isInternational, isEarlierPermissionManager)
+                device.fake.hiddenApps.add(0 to app.packageName)
+
+                assertEquals(build, emptyList<String>(), errorsOf(device.run(dryRun = false)))
+
+                assertEquals(
+                    build,
+                    setOf(Triple(0, app.packageName, "android.permission.CAMERA")),
+                    device.fake.grantedPermissions,
+                )
+                assertEquals(build, emptyMap<Pair<Int, String>, Boolean>(), device.fake.notificationsEnabled)
+                assertEquals(build, emptyList<String>(), device.display.changes)
+                assertEquals(build, emptyList<StageId>(), pendingStages(device.run(dryRun = true)))
+            }
+        }
+    }
+
     /** One simulated device with one app, on which every stage finds something to do. */
     private class Device(app: InstalledAppDescriptor, isInternational: Boolean, isEarlierPermissionManager: Boolean) {
         val fake = FakeDeviceGateways().apply {
@@ -91,6 +119,11 @@ class HyperOsEngineTest {
             this.isInternational = isInternational
             recordingAppliesEverything = isEarlierPermissionManager && !isInternational
             becomeHyperOs(app)
+        }
+        val display = FakeNotificationDisplay(fake).apply {
+            startsFiltered = !isInternational
+            channels[app.uid to app.packageName] =
+                listOf(NotificationChannelDescriptor("messages", NotificationManager.IMPORTANCE_HIGH))
         }
 
         fun run(
@@ -118,9 +151,18 @@ class HyperOsEngineTest {
                         HyperOsPermissionStage(fake, fake, fake, fake, enforcingOps),
                         HyperOsAutostartStage(fake, fake),
                         HyperOsGrantRecordStage(fake, fake, fake, fake, fake, pause = {}),
+                        HyperOsNotificationDisplayStage(
+                            filterGateway = display,
+                            settingsGateway = display,
+                            appOpsGateway = fake,
+                            platformGateway = fake,
+                            sdkInt = 36,
+                            pause = { display.letTimePass() },
+                        ),
                     ),
                     isHyperOs = true,
                 ),
+                hiddenAppsGateway = fake,
             ).execute(RunConfiguration(stages = stages, dryRun = dryRun))
         }
     }

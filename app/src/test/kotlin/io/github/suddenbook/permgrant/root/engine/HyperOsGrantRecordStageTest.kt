@@ -69,6 +69,24 @@ class HyperOsGrantRecordStageTest {
     }
 
     @Test
+    fun doesNotHoldOnToNotificationsThatTheUserHides() {
+        val app = app("com.example.hidden", CAMERA, NOTIFY).copy(hasHiddenNotifications = true)
+        install(app)
+        hold(app, CAMERA)
+        hold(app, NOTIFY)
+        // The Security app takes the permission away with the first message that comes in.
+        fake.failCalls("refresh(") {
+            takeAway(app, NOTIFY)
+            null
+        }
+
+        assertEquals(1, runStage().actionableCount)
+
+        assertEquals(setOf(CAMERA), heldBy(app))
+        assertTrue(12 in numbersOf(app) && 15 !in numbersOf(app))
+    }
+
+    @Test
     fun recordsWhatIsOpenAndLeavesOutWhatIsClosedDeclinedOrNotManaged() {
         val app = app("com.example.modest", CAMERA, "android.permission.INTERNET")
         install(app)

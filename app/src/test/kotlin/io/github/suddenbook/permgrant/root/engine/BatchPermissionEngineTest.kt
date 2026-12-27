@@ -279,6 +279,40 @@ class BatchPermissionEngineTest {
     }
 
     @Test
+    fun keepsTheNotificationsOfAnAppOffForTheUserAloneWhoHidThem() {
+        val (fake, engine) = deviceOnWhichUser10HidesAnApp()
+
+        for (dryRun in listOf(true, false)) {
+            val report = engine.execute(RunConfiguration(dryRun = dryRun))
+
+            assertEquals(emptyList<String>(), report.warnings)
+            for (stage in report.stageResults) {
+                val (owner, hiding) = stage.perUserMetrics
+                assertEquals("${stage.stageId}", 1, owner.actionableCount)
+                assertEquals("${stage.stageId}", mapOf(NotificationStage.HIDDEN_KEY to 1), hiding.breakdownByKey)
+                assertEquals("${stage.stageId}", 0, hiding.actionableCount)
+            }
+        }
+        assertTrue(fake.mutatingCalls.none { "com.example.bank" in it && ("1010530" in it || ", 10)" in it) })
+    }
+
+    @Test
+    fun treatsAllAppsAlikeWhenItCannotFindOutWhichAreHidden() {
+        val (fake, engine) = deviceOnWhichUser10HidesAnApp()
+        fake.failCalls("listPackagesWithHiddenNotifications(10")
+
+        val report = engine.execute(RunConfiguration(dryRun = false))
+
+        assertEquals(
+            listOf("User 10 hidden apps query failed, none counts as hidden: IllegalStateException: simulated failure"),
+            report.warnings,
+        )
+        for (stage in report.stageResults) {
+            assertEquals("${stage.stageId}", listOf(1, 1), stage.perUserMetrics.map { it.actionableCount })
+        }
+    }
+
+    @Test
     fun reportsProgressAcrossTheUsersOfAStageWithoutEverGoingBackwards() {
         val fake = FakeDeviceGateways()
         fake.activeUsers = listOf(0, 10, 11)
@@ -512,6 +546,35 @@ class BatchPermissionEngineTest {
         appOpsPersistenceGateway = fake,
         stages = stages.toList(),
     )
+
+    /** Two users have the same app, and the engine runs the two stages that bring notifications back. */
+    private fun deviceOnWhichUser10HidesAnApp(): Pair<FakeDeviceGateways, BatchPermissionEngine> {
+        val fake = FakeDeviceGateways()
+        fake.activeUsers = listOf(0, 10)
+        for (userId in fake.activeUsers) {
+            fake.packagesByUser[userId] = mutableListOf(
+                InstalledAppDescriptor(
+                    packageName = "com.example.bank",
+                    userId = userId,
+                    uid = userId * 100_000 + 10_530,
+                    isSystemApp = false,
+                    targetSdkVersion = 36,
+                    requestedPermissions = listOf(PermissionFlagConstants.PERMISSION_POST_NOTIFICATIONS),
+                ),
+            )
+        }
+        fake.hiddenApps.add(10 to "com.example.bank")
+        val engine = BatchPermissionEngine(
+            userGateway = fake,
+            packageGateway = fake,
+            permissionGateway = fake,
+            appOpsGateway = fake,
+            appOpsPersistenceGateway = fake,
+            stages = listOf(RuntimePermissionStage(fake, fake), NotificationStage(fake)),
+            hiddenAppsGateway = fake,
+        )
+        return fake to engine
+    }
 
     private fun allStagesEngine(fake: FakeDeviceGateways, selfPackageName: String? = null) = BatchPermissionEngine(
         userGateway = fake,

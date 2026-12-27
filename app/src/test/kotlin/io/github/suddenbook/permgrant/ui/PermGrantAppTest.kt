@@ -43,6 +43,7 @@ class PermGrantAppTest {
         val flippedByTitle = mapOf(
             "Include safe permission-less AppOps" to defaults.copy(includeUndeclaredAppOps = false),
             "Include sensitive switches" to defaults.copy(includeSensitiveHyperOsSwitches = false),
+            "Include sound and vibration" to defaults.copy(includeNotificationSounds = false),
         ) + StageId.entries.associate { it.displayName to defaults.withStage(it, !defaults.isStageEnabled(it)) }
 
         for ((title, flipped) in flippedByTitle) {

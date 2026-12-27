@@ -46,6 +46,7 @@ class RootEngineGraphTest {
                 "getInstalledPackages" -> parceled(installedApp())
                 "queryIntentServices" -> parceled(listenerService())
                 "checkPermission" -> PackageManager.PERMISSION_DENIED
+                "getPackageUid" -> -1
                 else -> null
             }
         }
@@ -72,6 +73,8 @@ class RootEngineGraphTest {
                 report.stageResults.map { it.stageId },
             )
             assertEquals(hyperOs?.let { "${it.description}, Android 15" }, report.hyperOsBuild)
+            // The settings have no answer either, which shows on HyperOS alone, where hidden apps are asked about.
+            assertEquals(hyperOs != null, report.warnings.any { it.startsWith("User 0 hidden apps query failed") })
         }
     }
 
@@ -90,7 +93,7 @@ class RootEngineGraphTest {
 
         val taken = host.calls.filter { it.startsWith("get ") }.map { it.removePrefix("get ") }
         val released = host.calls.filter { it.startsWith("remove ") }.map { it.removePrefix("remove ") }
-        assertTrue("$taken", PERMISSION_MANAGER in taken)
+        assertTrue("$taken", taken.containsAll(listOf(PERMISSION_MANAGER, SYSTEM_UI)))
         assertEquals(taken.sorted(), released.sorted())
     }
 
@@ -155,5 +158,6 @@ class RootEngineGraphTest {
         val CHINA_BUILD = HyperOsInfo("HyperOS 3.0", isInternational = false)
         val LISTENER = ComponentName("com.example.watch", "com.example.watch.Listener")
         const val PERMISSION_MANAGER = "com.lbe.security.miui.permmgr 0"
+        const val SYSTEM_UI = "statusbar.notification 0"
     }
 }

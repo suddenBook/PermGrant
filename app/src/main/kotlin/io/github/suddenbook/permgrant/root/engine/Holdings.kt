@@ -133,10 +133,14 @@ internal class HoldingsKeeper(
         }
     }
 
-    /** International builds leave runtime permissions to Android, so none is at risk there. */
+    /**
+     * International builds leave runtime permissions to Android, so none is at risk there. The one to post notifications
+     * is not held on to for an app whose notifications the user hides, because it is meant to lose it.
+     */
     private fun listPermissions(app: InstalledAppDescriptor): List<Holding.Permission> {
         if (platformGateway.isInternational) return emptyList()
         return app.requestedPermissions
+            .filterNot { permission -> permission == NOTIFICATIONS && app.hasHiddenNotifications }
             .filter { permission ->
                 permission in HyperOsRuntimePermissions.RECORD_NUMBERS ||
                     permissionGateway.isDangerousPermission(permission)

@@ -16,6 +16,7 @@ import io.github.suddenbook.permgrant.root.gateway.DeviceIdleGateway
 import io.github.suddenbook.permgrant.root.gateway.EnhancedConfirmationGateway
 import io.github.suddenbook.permgrant.root.gateway.GrantRecordGateway
 import io.github.suddenbook.permgrant.root.gateway.HibernationGateway
+import io.github.suddenbook.permgrant.root.gateway.HiddenAppsGateway
 import io.github.suddenbook.permgrant.root.gateway.HyperOsPlatformGateway
 import io.github.suddenbook.permgrant.root.gateway.MediaAccessGateway
 import io.github.suddenbook.permgrant.root.gateway.NetworkPolicyGateway
@@ -45,6 +46,7 @@ class FakeDeviceGateways :
     AppOpsPersistenceGateway,
     HyperOsPlatformGateway,
     MediaAccessGateway,
+    HiddenAppsGateway,
     GrantRecordGateway {
 
     /** Every gateway call in order, rendered as "name(arguments)". */
@@ -158,6 +160,9 @@ class FakeDeviceGateways :
 
     /** Names of the meta-data the manifest of a package declares, whatever its value. */
     val declaredMetaData: MutableMap<String, Set<String>> = HashMap()
+
+    /** The user and package of every app that is hidden together with its notifications. */
+    val hiddenApps: MutableSet<Pair<Int, String>> = HashSet()
 
     override var isInternational: Boolean = false
     var permissionLayerSuspended: Boolean = false
@@ -497,6 +502,11 @@ class FakeDeviceGateways :
 
     override fun refreshHiddenFolders(packageName: String, userId: Int) {
         mutate("refreshHiddenFolders($packageName, $userId)")
+    }
+
+    override fun listPackagesWithHiddenNotifications(userId: Int): Set<String> {
+        observe("listPackagesWithHiddenNotifications($userId)")
+        return hiddenApps.filter { it.first == userId }.mapTo(HashSet()) { it.second }
     }
 
     override fun availability(userId: Int): GrantRecordGateway.Availability {

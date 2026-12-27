@@ -15,6 +15,7 @@ internal object StageRunOrder {
         StageId.NOTIFICATIONS,
         // Everything before this grants what HyperOS takes back unless it is on record.
         StageId.HYPEROS_GRANT_RECORD,
+        StageId.HYPEROS_NOTIFICATION_DISPLAY,
         StageId.NOTIFICATION_ACCESS,
         StageId.BACKGROUND_DATA,
         StageId.AUTO_REVOKE_HIBERNATION,

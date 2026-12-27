@@ -39,6 +39,7 @@ fun PermGrantApp(
             onConfirmHazardousOps = viewModel::confirmHazardousAppOpsEnabled,
             onDismissHazardousOps = viewModel::dismissHazardousOpsDialog,
             onToggleSensitiveHyperOsSwitches = viewModel::setIncludeSensitiveHyperOsSwitches,
+            onToggleNotificationSounds = viewModel::setIncludeNotificationSounds,
             onFilterChange = viewModel::updateExclusionFilter,
             onToggleExclusion = viewModel::togglePackageExclusion,
             onClearAllExclusions = viewModel::clearAllExclusions,

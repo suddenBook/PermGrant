@@ -14,4 +14,6 @@ data class InstalledAppDescriptor(
     val isPersistent: Boolean = false,
     /** True when no other package runs under this uid, so a uid-level AppOps mode touches this package alone. */
     val hasDedicatedUid: Boolean = false,
+    /** True when the user hides the app's notifications in HyperOS's Security app, so that they are to stay off. */
+    val hasHiddenNotifications: Boolean = false,
 )

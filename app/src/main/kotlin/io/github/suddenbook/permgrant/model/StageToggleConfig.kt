@@ -19,6 +19,8 @@ data class StageToggleConfig(
     val includeSensitiveHyperOsSwitches: Boolean = true,
     val hyperOsAutostart: Boolean = true,
     val hyperOsGrantRecord: Boolean = true,
+    val hyperOsNotificationDisplay: Boolean = true,
+    val includeNotificationSounds: Boolean = true,
 ) {
     /** Checks whether the given stage is enabled in this toggle configuration. */
     fun isStageEnabled(stageId: StageId): Boolean = when (stageId) {
@@ -33,6 +35,7 @@ data class StageToggleConfig(
         StageId.HYPEROS_PERMISSIONS -> hyperOsPermissions
         StageId.HYPEROS_AUTOSTART -> hyperOsAutostart
         StageId.HYPEROS_GRANT_RECORD -> hyperOsGrantRecord
+        StageId.HYPEROS_NOTIFICATION_DISPLAY -> hyperOsNotificationDisplay
     }
 
     /** Returns a copy with the given stage switched on or off. */
@@ -48,5 +51,6 @@ data class StageToggleConfig(
         StageId.HYPEROS_PERMISSIONS -> copy(hyperOsPermissions = enabled)
         StageId.HYPEROS_AUTOSTART -> copy(hyperOsAutostart = enabled)
         StageId.HYPEROS_GRANT_RECORD -> copy(hyperOsGrantRecord = enabled)
+        StageId.HYPEROS_NOTIFICATION_DISPLAY -> copy(hyperOsNotificationDisplay = enabled)
     }
 }

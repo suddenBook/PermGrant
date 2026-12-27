@@ -280,9 +280,15 @@ class PermGrantUiRobolectricTest {
             }
         }
         composeRule.onNodeWithText(SENSITIVE_SWITCHES).assertIsOn()
+        composeRule.onNodeWithText(NOTIFICATION_SOUNDS).assertIsOn()
 
         composeRule.runOnIdle { stages = StageToggleConfig(hyperOsPermissions = false) }
         composeRule.onNodeWithText(SENSITIVE_SWITCHES).assertDoesNotExist()
+        composeRule.onNodeWithText(NOTIFICATION_SOUNDS).assertIsDisplayed()
+
+        composeRule.runOnIdle { stages = StageToggleConfig(hyperOsNotificationDisplay = false) }
+        composeRule.onNodeWithText(SENSITIVE_SWITCHES).assertIsDisplayed()
+        composeRule.onNodeWithText(NOTIFICATION_SOUNDS).assertDoesNotExist()
     }
 
     @Test
@@ -452,6 +458,7 @@ class PermGrantUiRobolectricTest {
             onConfirmHazardousOps = {},
             onDismissHazardousOps = {},
             onToggleSensitiveHyperOsSwitches = {},
+            onToggleNotificationSounds = {},
         )
     }
 
@@ -535,6 +542,7 @@ class PermGrantUiRobolectricTest {
         /** Shows the whole Control list at once, which would otherwise leave out the rows that are scrolled away. */
         const val TALL_WINDOW = "w411dp-h3000dp"
         const val SENSITIVE_SWITCHES = "Include sensitive switches"
+        const val NOTIFICATION_SOUNDS = "Include sound and vibration"
         val HYPEROS = HyperOsInfo(versionName = "HyperOS 3.0", isInternational = false)
 
         /** Insets at the sides of the window, as a cutout or a side navigation bar gives in landscape. */

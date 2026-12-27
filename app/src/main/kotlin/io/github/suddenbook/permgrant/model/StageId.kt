@@ -62,6 +62,12 @@ enum class StageId(
             "or a restart",
         isHyperOsOnly = true,
     ),
+    HYPEROS_NOTIFICATION_DISPLAY(
+        displayName = "Notification display",
+        summary = "Floating notifications, lock screen, badges and permanent notifications, in all channels an app " +
+            "has created so far",
+        isHyperOsOnly = true,
+    ),
     ;
 
     companion object {

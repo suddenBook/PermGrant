@@ -15,7 +15,8 @@ import io.github.suddenbook.permgrant.root.gateway.PermissionGateway
  * permissions when needed, and clears blocking or transient permission flags.
  *
  * The platform ignores some grants without an error, so every grant and flag change is read back before it is
- * counted, and permissions fixed by the system or by device policy are left exactly as they are.
+ * counted, and permissions fixed by the system or by device policy are left exactly as they are. So is the one to post
+ * notifications for an app whose notifications the user hides.
  *
  * @param enforcingOps for permissions that do nothing by themselves on the running build, the switch whose op decides
  * instead. Core OS uids are let through without it. An app that declines the switch in its manifest gets the permission
@@ -57,6 +58,10 @@ class RuntimePermissionStage(
         userId: Int,
         metrics: StageMetricsBuilder,
     ) {
+        if (app.hasHiddenNotifications && permission == PermissionFlagConstants.PERMISSION_POST_NOTIFICATIONS) {
+            metrics.skipped(NotificationStage.HIDDEN_KEY)
+            return
+        }
         val subject = "${app.packageName} | $permission"
         val granted = metrics.read(subject) { isGranted(app, permission, userId) } ?: return
         val flags = metrics.read(subject) { readFlags(app, permission, userId) } ?: return
