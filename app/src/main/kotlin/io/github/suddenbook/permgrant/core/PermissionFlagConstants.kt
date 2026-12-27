@@ -22,6 +22,9 @@ object PermissionFlagConstants {
     /** PackageManager.PERMISSION_GRANTED return code. */
     const val PERMISSION_GRANTED: Int = 0
 
+    /** Permission flag marking a grant or a denial as the user's own decision. */
+    const val FLAG_PERMISSION_USER_SET: Int = 0x1
+
     /** Permission flag blocking further runtime prompt retries. */
     const val FLAG_PERMISSION_USER_FIXED: Int = 0x2
 

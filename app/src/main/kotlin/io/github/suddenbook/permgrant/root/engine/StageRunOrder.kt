@@ -13,6 +13,8 @@ internal object StageRunOrder {
         // A notification listener is connected only while its app may autostart, so this comes before the grant.
         StageId.HYPEROS_AUTOSTART,
         StageId.NOTIFICATIONS,
+        // Everything before this grants what HyperOS takes back unless it is on record.
+        StageId.HYPEROS_GRANT_RECORD,
         StageId.NOTIFICATION_ACCESS,
         StageId.BACKGROUND_DATA,
         StageId.AUTO_REVOKE_HIBERNATION,

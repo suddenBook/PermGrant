@@ -168,6 +168,9 @@ class BinderPackageGateway(
         return flagNames.filterTo(HashSet()) { name -> metaData.getBoolean(name) }
     }
 
+    override fun declaresMetaData(packageName: String, name: String, userId: Int): Boolean =
+        applicationMetaData(packageName, userId)?.containsKey(name) == true
+
     /** Reads the application meta-data of a package; a package that is not installed has none. */
     private fun applicationMetaData(packageName: String, userId: Int): Bundle? {
         val method = getApplicationInfoMethod ?: error("IPackageManager.getApplicationInfo not found")

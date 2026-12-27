@@ -33,8 +33,16 @@ class StageRunOrderTest {
 
     @Test
     fun aStageComesAfterThoseItBuildsOn() {
+        val grantsHyperOsTakesBack = listOf(
+            StageId.RUNTIME_PERMISSIONS,
+            StageId.APP_OPS,
+            StageId.HYPEROS_PERMISSIONS,
+            StageId.HYPEROS_AUTOSTART,
+            StageId.NOTIFICATIONS,
+        )
         val neededBefore = mapOf(
             StageId.HYPEROS_PERMISSIONS to listOf(StageId.RUNTIME_PERMISSIONS, StageId.APP_OPS),
+            StageId.HYPEROS_GRANT_RECORD to grantsHyperOsTakesBack,
             StageId.NOTIFICATION_ACCESS to listOf(StageId.HYPEROS_AUTOSTART),
         )
 

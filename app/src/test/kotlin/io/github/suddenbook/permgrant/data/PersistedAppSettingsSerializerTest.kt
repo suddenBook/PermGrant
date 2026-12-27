@@ -69,6 +69,7 @@ class PersistedAppSettingsSerializerTest {
                 hyperOsPermissions = true,
                 includeSensitiveHyperOsSwitches = true,
                 hyperOsAutostart = true,
+                hyperOsGrantRecord = true,
             ),
             decoded.stages,
         )

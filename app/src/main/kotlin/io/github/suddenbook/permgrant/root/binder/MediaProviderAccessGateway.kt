@@ -20,7 +20,7 @@ class MediaProviderAccessGateway(
                 method = METHOD_NOTIFY_CHANGED,
                 extras = null,
                 arg = "$packageName@$ANY_FOLDER_OP",
-                callerPackage = PERMISSION_MANAGER,
+                callerPackage = LbeGrantRecordGateway.PACKAGE_NAME,
             )
         } catch (_: UnsupportedOperationException) {
             // A provider that does not know the notice hides no folders either, so it has nothing to forget.
@@ -35,7 +35,6 @@ class MediaProviderAccessGateway(
     private companion object {
         const val AUTHORITY = "media"
         const val METHOD_NOTIFY_CHANGED = "notifyChanged"
-        const val PERMISSION_MANAGER = "com.lbe.security.miui"
 
         /** The provider wants an op with the package name, looks at the package alone and refreshes all it knows. */
         const val ANY_FOLDER_OP = 10034

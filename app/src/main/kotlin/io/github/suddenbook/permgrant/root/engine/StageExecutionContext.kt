@@ -87,10 +87,14 @@ class StageExecutionContext(
      * Runs a stage's work for each targeted user until the run is cancelled and assembles the stage result. A user
      * whose pass was cut short, by a cancel, an abort or an unexpected error, still reports what it got to, so no
      * change that was already made goes missing from the report.
+     *
+     * @param visitsUsersAfterCancel for a stage that has something to do for every user even then. It has to find out
+     * by itself that the run is cancelled.
      */
     fun runStage(
         stageId: StageId,
         onProgress: (userId: Int, processed: Int, total: Int) -> Unit,
+        visitsUsersAfterCancel: Boolean = false,
         perUser: (StageUserPass) -> Unit,
     ): StageExecutionResult {
         val startMs = nowMs()
@@ -103,7 +107,7 @@ class StageExecutionContext(
         )
 
         for (userId in userIds) {
-            if (shouldStop()) break
+            if (shouldStop() && !visitsUsersAfterCancel) break
             val pass = StageUserPass(userId, packagesByUser[userId].orEmpty(), this, onProgress)
             try {
                 perUser(pass)

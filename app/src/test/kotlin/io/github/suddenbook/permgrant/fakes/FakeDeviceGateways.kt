@@ -1,5 +1,6 @@
 package io.github.suddenbook.permgrant.fakes
 
+import io.github.suddenbook.permgrant.core.HyperOsRuntimePermissions
 import io.github.suddenbook.permgrant.core.HyperOsSwitches
 import io.github.suddenbook.permgrant.core.PermissionFlagConstants
 import io.github.suddenbook.permgrant.core.resolvePermissionDerivedOps
@@ -13,6 +14,7 @@ import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
 import io.github.suddenbook.permgrant.root.gateway.AppOpsPersistenceGateway
 import io.github.suddenbook.permgrant.root.gateway.DeviceIdleGateway
 import io.github.suddenbook.permgrant.root.gateway.EnhancedConfirmationGateway
+import io.github.suddenbook.permgrant.root.gateway.GrantRecordGateway
 import io.github.suddenbook.permgrant.root.gateway.HibernationGateway
 import io.github.suddenbook.permgrant.root.gateway.HyperOsPlatformGateway
 import io.github.suddenbook.permgrant.root.gateway.MediaAccessGateway
@@ -42,7 +44,8 @@ class FakeDeviceGateways :
     DeviceIdleGateway,
     AppOpsPersistenceGateway,
     HyperOsPlatformGateway,
-    MediaAccessGateway {
+    MediaAccessGateway,
+    GrantRecordGateway {
 
     /** Every gateway call in order, rendered as "name(arguments)". */
     val calls: MutableList<String> = ArrayList()
@@ -153,10 +156,36 @@ class FakeDeviceGateways :
     /** Meta-data flags the manifest of a package declares as true. */
     val manifestFlags: MutableMap<String, Set<String>> = HashMap()
 
+    /** Names of the meta-data the manifest of a package declares, whatever its value. */
+    val declaredMetaData: MutableMap<String, Set<String>> = HashMap()
+
     override var isInternational: Boolean = false
+    var permissionLayerSuspended: Boolean = false
 
     /** Preinstalled apps HyperOS holds back like any other. */
     val restrictedSystemApps: MutableSet<String> = HashSet()
+
+    /** The user, package and number of everything the permission manager has on record as the user's decision. */
+    val records: MutableSet<Triple<Int, String, Int>> = HashSet()
+
+    /** Users whose permission manager cannot be asked, with the reason; it answers for every other user. */
+    val permissionManagerObstacles: MutableMap<Int, GrantRecordGateway.Availability> = HashMap()
+
+    /** Packages the permission manager does not look after. */
+    val unknownToPermissionManager: MutableSet<String> = HashSet()
+
+    /** Packages whose records the permission manager drops without an error. */
+    val recordsRefusedFor: MutableSet<String> = HashSet()
+
+    /** Packages whose records show before the permission manager has carried them out. */
+    val recordsWithoutSign: MutableSet<String> = HashSet()
+
+    /** How often the records have to be read again before a request shows, because the permission manager works later. */
+    var refreshesUntilRecordsShow: Int = 0
+
+    /** True models the permission manager up to Android 15, which takes back every grant a record leaves out. */
+    var recordingAppliesEverything: Boolean = false
+    private val recordsInProgress: MutableSet<Triple<Int, String, Int>> = HashSet()
 
     /**
      * Makes every later call whose rendering starts with [callPrefix] throw what [error] builds; a null lets that
@@ -170,7 +199,9 @@ class FakeDeviceGateways :
     fun stageContext(
         config: RunConfiguration,
         packagesByUser: Map<Int, List<InstalledAppDescriptor>> = this.packagesByUser,
+        partlyScopedUids: Set<Int> = emptySet(),
         cancellation: RunCancellation = RunCancellation(),
+        nowMs: () -> Long = { System.currentTimeMillis() },
     ): StageExecutionContext = StageExecutionContext(
         config = config,
         userIds = packagesByUser.keys.toList(),
@@ -178,7 +209,9 @@ class FakeDeviceGateways :
         appOpsCatalog = appOpsCatalog,
         appOpsGateway = this,
         permissionDerivedOpCodes = resolvePermissionDerivedOps(appOpsCatalog) { it in dangerousPermissions },
+        partlyScopedUids = partlyScopedUids,
         cancellation = cancellation,
+        nowMs = nowMs,
     )
 
     override fun getActiveUserIds(): List<Int> {
@@ -208,6 +241,11 @@ class FakeDeviceGateways :
     override fun readManifestFlags(packageName: String, flagNames: Set<String>, userId: Int): Set<String> {
         observe("readManifestFlags($packageName, $userId)")
         return manifestFlags[packageName].orEmpty() intersect flagNames
+    }
+
+    override fun declaresMetaData(packageName: String, name: String, userId: Int): Boolean {
+        observe("declaresMetaData($packageName, $name, $userId)")
+        return name in declaredMetaData[packageName].orEmpty()
     }
 
     override fun isDangerousPermission(permissionName: String): Boolean {
@@ -453,10 +491,43 @@ class FakeDeviceGateways :
         return flushReturnsSuccess
     }
 
+    override fun isPermissionLayerSuspended(): Boolean = permissionLayerSuspended
+
     override fun restrictsAutostart(packageName: String): Boolean = packageName in restrictedSystemApps
 
     override fun refreshHiddenFolders(packageName: String, userId: Int) {
         mutate("refreshHiddenFolders($packageName, $userId)")
+    }
+
+    override fun availability(userId: Int): GrantRecordGateway.Availability {
+        observe("availability($userId)")
+        return permissionManagerObstacles[userId] ?: GrantRecordGateway.Availability.READY
+    }
+
+    override fun findMissing(app: InstalledAppDescriptor, numbers: Set<Int>): Set<Int>? {
+        observe("findMissing(${app.packageName}, ${app.userId}, ${numbers.sorted().joinToString("+")})")
+        if (app.packageName in unknownToPermissionManager) return null
+        return numbers.filterNotTo(HashSet()) { number -> Triple(app.userId, app.packageName, number) in records }
+    }
+
+    override fun record(app: InstalledAppDescriptor, numbers: Set<Int>): Boolean {
+        mutate("record(${app.packageName}, ${app.userId}, ${numbers.sorted().joinToString("+")})")
+        if (recordingAppliesEverything) {
+            revokeRuntimeGrants(app) { permission -> HyperOsRuntimePermissions.RECORD_NUMBERS[permission] !in numbers }
+        }
+        val showsWhenDone = app.packageName !in recordsWithoutSign
+        if (app.packageName in recordsRefusedFor) return showsWhenDone
+        val requested = numbers.map { number -> Triple(app.userId, app.packageName, number) }
+        if (refreshesUntilRecordsShow > 0) recordsInProgress.addAll(requested) else records.addAll(requested)
+        return showsWhenDone
+    }
+
+    override fun refresh(userId: Int) {
+        observe("refresh($userId)")
+        if (recordsInProgress.isNotEmpty() && --refreshesUntilRecordsShow <= 0) {
+            records.addAll(recordsInProgress)
+            recordsInProgress.clear()
+        }
     }
 
     /** Turns this device into one with HyperOS, whose permission manager has denied [apps] what it denies by default. */
@@ -465,9 +536,34 @@ class FakeDeviceGateways :
             listOf(HyperOsSwitches.AUTO_START, HyperOsSwitches.AUTO_START_DISPLAY, HyperOsSwitches.BOOT_COMPLETED)
         switches.associateTo(vendorOps) { it.opCode to PermissionFlagConstants.MODE_ALLOWED }
         for (app in apps) {
-            for (switch in SWITCHES_OFF_BY_DEFAULT) {
-                pkgOpModes[Triple(switch.opCode, app.uid, app.packageName)] = PermissionFlagConstants.MODE_IGNORED
+            restoreHyperOsDefaults(app)
+        }
+    }
+
+    /**
+     * Does to an app what HyperOS does when the app is updated: switches go back to off and, on builds for China,
+     * runtime permissions are revoked, unless they are on record as the user's decision.
+     */
+    fun restoreHyperOsDefaults(app: InstalledAppDescriptor) {
+        fun isOnRecord(number: Int?) = Triple(app.userId, app.packageName, number) in records
+        for (switch in SWITCHES_OFF_BY_DEFAULT) {
+            if (isOnRecord(switch.recordNumber)) continue
+            if (isInternational && switch.recordNumber !in HyperOsSwitches.INTERNATIONAL_RECORDS) continue
+            pkgOpModes[Triple(switch.opCode, app.uid, app.packageName)] = PermissionFlagConstants.MODE_IGNORED
+            if (switch == HyperOsSwitches.AUTO_START) {
+                pkgOpModes[Triple(HyperOsSwitches.AUTO_START_DISPLAY.opCode, app.uid, app.packageName)] =
+                    PermissionFlagConstants.MODE_IGNORED
             }
+        }
+        if (isInternational) return
+        revokeRuntimeGrants(app) { permission -> !isOnRecord(HyperOsRuntimePermissions.RECORD_NUMBERS[permission]) }
+    }
+
+    /** Revokes what an app holds among the runtime permissions HyperOS manages, as far as [isAffected] says so. */
+    private fun revokeRuntimeGrants(app: InstalledAppDescriptor, isAffected: (permission: String) -> Boolean) {
+        grantedPermissions.removeAll { (userId, packageName, permission) ->
+            userId == app.userId && packageName == app.packageName &&
+                permission in HyperOsRuntimePermissions.RECORD_NUMBERS && isAffected(permission)
         }
     }
 
@@ -537,10 +633,8 @@ class FakeDeviceGateways :
         private const val AUTO_REVOKE_OP = 97
 
         /** What HyperOS denies every new app on builds for China. */
-        private val SWITCHES_OFF_BY_DEFAULT = HyperOsSwitches.PERMISSIONS.filterNot { switch ->
-            switch.name.endsWith("_REAL") || switch.hidesFolders ||
-                switch.name in listOf("START_OTHER_APPS", "POST_LOCAL_NOTIFICATION", "GET_OAID")
-        } + HyperOsSwitches.AUTO_START + HyperOsSwitches.AUTO_START_DISPLAY
+        private val SWITCHES_OFF_BY_DEFAULT = (HyperOsSwitches.PERMISSIONS + HyperOsSwitches.AUTO_START)
+            .filter { it.recordNumber != null && !it.name.endsWith("_REAL") && !it.hidesFolders }
 
         /** Builds a representative subset of Android 17 AppOps covering every safety tier and trap. */
         fun defaultRealisticAppOpsCatalog(): List<AppOpDescriptor> = listOf(

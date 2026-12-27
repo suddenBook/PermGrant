@@ -18,6 +18,7 @@ data class StageToggleConfig(
     val hyperOsPermissions: Boolean = true,
     val includeSensitiveHyperOsSwitches: Boolean = true,
     val hyperOsAutostart: Boolean = true,
+    val hyperOsGrantRecord: Boolean = true,
 ) {
     /** Checks whether the given stage is enabled in this toggle configuration. */
     fun isStageEnabled(stageId: StageId): Boolean = when (stageId) {
@@ -31,6 +32,7 @@ data class StageToggleConfig(
         StageId.BATTERY_WHITELIST -> batteryWhitelist
         StageId.HYPEROS_PERMISSIONS -> hyperOsPermissions
         StageId.HYPEROS_AUTOSTART -> hyperOsAutostart
+        StageId.HYPEROS_GRANT_RECORD -> hyperOsGrantRecord
     }
 
     /** Returns a copy with the given stage switched on or off. */
@@ -45,5 +47,6 @@ data class StageToggleConfig(
         StageId.BATTERY_WHITELIST -> copy(batteryWhitelist = enabled)
         StageId.HYPEROS_PERMISSIONS -> copy(hyperOsPermissions = enabled)
         StageId.HYPEROS_AUTOSTART -> copy(hyperOsAutostart = enabled)
+        StageId.HYPEROS_GRANT_RECORD -> copy(hyperOsGrantRecord = enabled)
     }
 }

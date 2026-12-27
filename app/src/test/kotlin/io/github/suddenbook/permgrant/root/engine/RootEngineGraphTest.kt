@@ -11,12 +11,15 @@ import android.os.IInterface
 import io.github.suddenbook.permgrant.core.HyperOsRuntimePermissions
 import io.github.suddenbook.permgrant.core.HyperOsSwitch
 import io.github.suddenbook.permgrant.fakes.FakeDeviceGateways
+import io.github.suddenbook.permgrant.fakes.FakeProviderHost
+import io.github.suddenbook.permgrant.fakes.FakeRemoteProvider
 import io.github.suddenbook.permgrant.model.BatchRunReport
 import io.github.suddenbook.permgrant.model.HyperOsInfo
 import io.github.suddenbook.permgrant.model.RunConfiguration
 import io.github.suddenbook.permgrant.model.StageId
 import io.github.suddenbook.permgrant.model.StageToggleConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,15 +30,17 @@ import java.lang.reflect.Proxy
 
 /**
  * Wires the engine out of the real gateways the way the root process does. The services behind them know one app, whose
- * notification listener was approved long ago.
+ * notification listener was approved long ago, and every content provider is there but has no answers.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class RootEngineGraphTest {
+    private val host = FakeProviderHost { _, _ -> object : FakeRemoteProvider() {} }
     private val grantedListeners = ArrayList<Any?>()
 
     @Before
     fun addServices() {
+        addService("activity", "android.app.IActivityManager", host.activityManager)
         addService("package", "android.content.pm.IPackageManager") { method ->
             when (method) {
                 "getInstalledPackages" -> parceled(installedApp())
@@ -77,6 +82,16 @@ class RootEngineGraphTest {
 
         run(CHINA_BUILD, dryRun = false, stages = listOf(StageId.NOTIFICATION_ACCESS))
         assertEquals(listOf(LISTENER), grantedListeners)
+    }
+
+    @Test
+    fun letsGoOfEveryContentProviderAtTheEndOfARun() {
+        run(CHINA_BUILD, dryRun = true, stages = StageId.entries)
+
+        val taken = host.calls.filter { it.startsWith("get ") }.map { it.removePrefix("get ") }
+        val released = host.calls.filter { it.startsWith("remove ") }.map { it.removePrefix("remove ") }
+        assertTrue("$taken", PERMISSION_MANAGER in taken)
+        assertEquals(taken.sorted(), released.sorted())
     }
 
     @Test
@@ -139,5 +154,6 @@ class RootEngineGraphTest {
     private companion object {
         val CHINA_BUILD = HyperOsInfo("HyperOS 3.0", isInternational = false)
         val LISTENER = ComponentName("com.example.watch", "com.example.watch.Listener")
+        const val PERMISSION_MANAGER = "com.lbe.security.miui.permmgr 0"
     }
 }

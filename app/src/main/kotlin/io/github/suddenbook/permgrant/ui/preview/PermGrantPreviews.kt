@@ -228,6 +228,7 @@ private fun previewHyperOsUiState(): PermGrantUiState = previewUiState().let { s
         pendingByStage = state.pendingByStage + mapOf(
             StageId.HYPEROS_PERMISSIONS to 640,
             StageId.HYPEROS_AUTOSTART to 87,
+            StageId.HYPEROS_GRANT_RECORD to 112,
         ),
     )
 }

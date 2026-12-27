@@ -18,4 +18,7 @@ interface PackageGateway {
 
     /** Picks from the given names those a package's manifest declares as meta-data with the value true. */
     fun readManifestFlags(packageName: String, flagNames: Set<String>, userId: Int): Set<String>
+
+    /** Whether a package's manifest declares meta-data of this name for the application, whatever its value. */
+    fun declaresMetaData(packageName: String, name: String, userId: Int): Boolean
 }

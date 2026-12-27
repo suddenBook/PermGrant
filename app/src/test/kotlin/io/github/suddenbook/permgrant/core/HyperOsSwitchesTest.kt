@@ -33,6 +33,73 @@ class HyperOsSwitchesTest {
     }
 
     @Test
+    fun numbersTheRecordsTheWayThePermissionManagerDoes() {
+        // Each op with the id of its record in the table of HyperOS 3, where an id is a power of two.
+        val idsByOp = mapOf(
+            10001 to 2_097_152L,
+            10002 to 4_194_304L,
+            10004 to 524_288L,
+            10008 to 16_384L,
+            10017 to 4_503_599_627_370_496L,
+            10018 to 9_007_199_254_740_992L,
+            10020 to 36_028_797_018_963_968L,
+            10021 to 72_057_594_037_927_936L,
+            10022 to 144_115_188_075_855_872L,
+            10028 to 1_099_511_627_776L,
+            10029 to 2_199_023_255_552L,
+            10030 to 4_398_046_511_104L,
+            10031 to 8_796_093_022_208L,
+            10032 to 17_592_186_044_416L,
+            10034 to 68_719_476_736L,
+            10035 to 34_359_738_368L,
+            10036 to 8_589_934_592L,
+            10044 to 576_460_752_303_423_488L,
+            10045 to 67_108_864L,
+        )
+        val recorded = everySwitch.filter { it.recordNumber != null }
+
+        assertEquals(idsByOp, recorded.associate { it.opCode to (1L shl checkNotNull(it.recordNumber)) })
+        assertEquals(
+            mapOf(
+                "READ_CLIPBOARD" to 274_877_906_944L,
+                "WRITE_CLIPBOARD" to 4_611_686_018_427_387_904L,
+                "AUDIO_MEDIA_VOLUME" to 549_755_813_888L,
+            ),
+            HyperOsSwitches.NARROWED_OPS.associate { it.opName to (1L shl it.recordNumber) },
+        )
+        assertEquals(
+            mapOf("WRITE_SETTINGS" to 8_192L, "SYSTEM_ALERT_WINDOW" to 33_554_432L),
+            HyperOsSwitches.SPECIAL_ACCESS_RECORDS.mapValues { (_, number) -> 1L shl number },
+        )
+    }
+
+    @Test
+    fun asksForNoRecordThatIsBeyondReachOrWouldNeverBeKept() {
+        // The first two have ids above 62, which in a sum of powers of two would come out as a different record. The
+        // permission manager keeps no record of the others.
+        assertEquals(
+            setOf(
+                "START_OTHER_APPS",
+                "GET_OAID",
+                "POST_LOCAL_NOTIFICATION",
+                "ANDROID_LOCATION_REAL",
+                "AUTO_START_SWITCH",
+                "BOOT_COMPLETED",
+            ),
+            everySwitch.filter { it.recordNumber == null }.map { it.name }.toSet(),
+        )
+        assertTrue(everyRecordNumber().all { it in 0..62 })
+        assertEquals(everyRecordNumber().size, everyRecordNumber().toSet().size)
+    }
+
+    @Test
+    fun expectsOfAnInternationalBuildOnlyTheRecordsItsPermissionManagerLists() {
+        val listedThere = setOf(9, 13, 14, 21, 22, 25, 27, 52, 53, 54, 55, 56, 58, 60, 62)
+
+        assertEquals(everyRecordNumber() intersect listedThere, HyperOsSwitches.INTERNATIONAL_RECORDS)
+    }
+
+    @Test
     fun switchesWifiAndBluetoothOnlyForAppsThatAndroidStillLetsDoIt() {
         fun targetsConcerned(name: String, permission: String): List<Int> =
             (21..37).filter { sdk -> switchNamed(name).concerns(app(permission, targetSdk = sdk)) }
@@ -59,6 +126,9 @@ class HyperOsSwitchesTest {
             everySwitch.filter { it.isSensitive }.map { it.name }.toSet(),
         )
     }
+
+    private fun everyRecordNumber(): List<Int> = everySwitch.mapNotNull { it.recordNumber } +
+        HyperOsSwitches.SPECIAL_ACCESS_RECORDS.values + HyperOsSwitches.NARROWED_OPS.map { it.recordNumber }
 
     private fun switchNamed(name: String): HyperOsSwitch = everySwitch.single { it.name == name }
 

@@ -56,6 +56,12 @@ enum class StageId(
             "opened in 30 days, or never",
         isHyperOsOnly = true,
     ),
+    HYPEROS_GRANT_RECORD(
+        displayName = "Make grants last",
+        summary = "Records what is allowed as your own choice. Otherwise HyperOS may take it back at an app update " +
+            "or a restart",
+        isHyperOsOnly = true,
+    ),
     ;
 
     companion object {
