@@ -250,6 +250,35 @@ class BatchPermissionEngineTest {
     }
 
     @Test
+    fun keepsAnExcludedPackageOffTheDozeWhitelistWhenOnlyAnotherUserHasIt() {
+        val fake = FakeDeviceGateways()
+        fake.activeUsers = listOf(0, 10)
+        val inScope = InstalledAppDescriptor("com.example.shared.in", 0, 10_702, false, 36)
+        val alone = InstalledAppDescriptor("com.example.alone", 0, 10_703, false, 36, hasDedicatedUid = true)
+        val excluded = InstalledAppDescriptor("com.example.shared.kept.out", 10, 1_010_702, false, 36)
+        fake.packagesByUser[0] = mutableListOf(inScope, alone)
+        fake.packagesByUser[10] = mutableListOf(excluded)
+        val engine = engineWith(fake, BackgroundDataStage(fake), BatteryWhitelistStage(fake))
+        val config = RunConfiguration(
+            scope = GrantScopeConfig(allRunningUsers = true, excludedPackages = setOf(excluded.packageName)),
+            stages = EVERYTHING_ENABLED,
+            dryRun = false,
+        )
+
+        val (backgroundData, battery) = engine.execute(config).stageResults.map { it.perUserMetrics.first() }
+
+        // A Doze exemption goes by the app id, which every user shares, so it would reach the excluded package.
+        assertEquals(
+            listOf("addPowerSaveWhitelistApps(com.example.alone)"),
+            fake.mutatingCalls.filter { it.startsWith("addPowerSaveWhitelistApps(") },
+        )
+        assertEquals(1, battery.breakdownByKey[BackgroundDataStage.SHARED_UID_OUT_OF_SCOPE_KEY])
+        // A network policy belongs to the uid of a single user and stays clear of it.
+        assertTrue(fake.mutatingCalls.any { it.startsWith("setUidPolicy(10702,") })
+        assertFalse(BackgroundDataStage.SHARED_UID_OUT_OF_SCOPE_KEY in backgroundData.breakdownByKey)
+    }
+
+    @Test
     fun reportsProgressAcrossTheUsersOfAStageWithoutEverGoingBackwards() {
         val fake = FakeDeviceGateways()
         fake.activeUsers = listOf(0, 10, 11)

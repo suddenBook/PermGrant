@@ -1,6 +1,7 @@
 package io.github.suddenbook.permgrant.root.engine
 
 import io.github.suddenbook.permgrant.core.AppOpSafetyClassifier
+import io.github.suddenbook.permgrant.core.UidClassifier
 import io.github.suddenbook.permgrant.model.AppOpDescriptor
 import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
 import io.github.suddenbook.permgrant.model.RunConfiguration
@@ -24,6 +25,8 @@ class StageExecutionContext(
     private val cancellation: RunCancellation = RunCancellation(),
     val nowMs: () -> Long = { System.currentTimeMillis() },
 ) {
+    private val partlyScopedAppIds: Set<Int> = partlyScopedUids.mapTo(HashSet(), UidClassifier::extractAppId)
+
     /** AppOp lookup indexed by numeric opCode. */
     val appOpsByCode: Map<Int, AppOpDescriptor> = appOpsCatalog.associateBy { it.opCode }
 
@@ -73,6 +76,9 @@ class StageExecutionContext(
      * is out of scope. A change that applies to the whole uid would reach that package as well.
      */
     fun sharesUidWithOutOfScopePackage(uid: Int): Boolean = uid in partlyScopedUids
+
+    /** Answers the same question for a change that applies to an app id, and with it to every user at once. */
+    fun sharesAppIdWithOutOfScopePackage(uid: Int): Boolean = UidClassifier.extractAppId(uid) in partlyScopedAppIds
 
     /** Asked by every loop before its next unit of work; true once the run is cancelled. */
     fun shouldStop(): Boolean = cancellation.shouldStop()
