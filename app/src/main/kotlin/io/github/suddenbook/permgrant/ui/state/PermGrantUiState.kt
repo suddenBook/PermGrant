@@ -22,6 +22,14 @@ data class PermGrantUiState(
     val totalInstalledAppsCount: Int = 0,
     val userMessage: UserMessage? = null,
 ) {
+    /** True once the root service has recognized HyperOS or MIUI. */
+    val isHyperOs: Boolean
+        get() = (rootState as? RootConnectionState.Connected)?.info?.hyperOs != null
+
+    /** The stages the connected device can run; until a connection says otherwise, those that every device has. */
+    val availableStages: List<StageId>
+        get() = StageId.availableOn(isHyperOs)
+
     /**
      * Whether an audit or grant may start: root is connected, the stored settings are on screen and select
      * something to do, no run is under way, and the user is not still owed the news that the settings were reset.
@@ -30,6 +38,6 @@ data class PermGrantUiState(
         get() = rootState is RootConnectionState.Connected &&
             settingsLoaded &&
             !settingsResetPending &&
-            settings.isRunnable &&
+            settings.isRunnableWith(availableStages) &&
             !isRunning
 }

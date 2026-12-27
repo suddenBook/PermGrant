@@ -1,11 +1,13 @@
 package io.github.suddenbook.permgrant.ui.control
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +25,7 @@ import io.github.suddenbook.permgrant.ui.layout.ScreenContentPadding
 import io.github.suddenbook.permgrant.ui.layout.contentColumnWidth
 import io.github.suddenbook.permgrant.ui.state.PermGrantUiState
 
-/** Primary Control tab hosting root status, Grant All / Audit CTAs, scope chips, and 8 stage toggles. */
+/** Primary Control tab hosting root status, Grant All / Audit CTAs, scope chips, and the device's stage toggles. */
 @Composable
 fun ControlScreen(
     uiState: PermGrantUiState,
@@ -43,9 +45,9 @@ fun ControlScreen(
     onDismissHazardousOps: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val stages = uiState.settings.stages
     val controlsEditable = !uiState.isRunning
     val listPadding = remember(contentPadding) { contentPadding + ScreenContentPadding }
+    val (hyperOsStages, androidStages) = uiState.availableStages.partition { it.isHyperOsOnly }
 
     if (uiState.showHazardousOpsDialog) {
         HazardousOpsDialog(
@@ -94,62 +96,112 @@ fun ControlScreen(
             )
         }
 
-        item(key = "stages_header", contentType = "header") {
-            Text(
-                text = "Stages",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .contentColumnWidth()
-                    .padding(top = 8.dp)
-                    .semantics { heading() },
+        val stageControls: @Composable (StageId) -> Unit = { stageId ->
+            StageControls(
+                stageId = stageId,
+                uiState = uiState,
+                onToggleStage = onToggleStage,
+                onToggleUndeclaredAppOps = onToggleUndeclaredAppOps,
+                onRequestHazardousAppOps = onRequestHazardousAppOps,
             )
         }
-
-        items(
-            items = StageId.entries,
-            key = { it.name },
-            contentType = { "stage_toggle" },
-        ) { stageId ->
-            StageToggleRow(
-                title = stageId.displayName,
-                supportingText = stageId.summary,
-                checked = stages.isStageEnabled(stageId),
-                enabled = controlsEditable,
-                pendingCount = uiState.pendingByStage[stageId],
-                cautionBadge = if (stageId == StageId.BATTERY_WHITELIST) "Battery impact" else null,
-                onCheckedChange = { enabled -> onToggleStage(stageId, enabled) },
-                modifier = Modifier.contentColumnWidth(),
-            )
-
-            if (stageId == StageId.APP_OPS && stages.appOps) {
-                StageToggleRow(
-                    title = "Include safe permission-less AppOps",
-                    supportingText = "Also grant non-permission ops (Query Packages, Media Write, Exempt from Suspension) to non-persistent apps",
-                    checked = stages.includeUndeclaredAppOps,
-                    enabled = controlsEditable,
-                    onCheckedChange = onToggleUndeclaredAppOps,
-                    modifier = Modifier
-                        .contentColumnWidth()
-                        .padding(start = 16.dp),
-                )
-                StageToggleRow(
-                    title = "Include hazardous / system-altering ops",
-                    supportingText = "LEGACY_STORAGE, NO_ISOLATED_STORAGE, MOCK_LOCATION, ACTIVATE_VPN, WRITE_SMS, PROJECT_MEDIA, COMPUTER_CONTROL (non-persistent apps only)",
-                    checked = stages.includeHazardousAppOps,
-                    enabled = controlsEditable,
-                    cautionBadge = "Opt-in",
-                    onCheckedChange = onRequestHazardousAppOps,
-                    modifier = Modifier
-                        .contentColumnWidth()
-                        .padding(start = 16.dp),
-                )
-            }
-
-            HorizontalDivider(
-                modifier = Modifier.contentColumnWidth(),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        stageGroup(title = "Stages", stageIds = androidStages, stageControls = stageControls)
+        if (hyperOsStages.isNotEmpty()) {
+            stageGroup(
+                title = "HyperOS and MIUI (experimental)",
+                note = "Built from Xiaomi's firmware and not yet tried on a device. " +
+                    "Please share your report on GitHub.",
+                stageIds = hyperOsStages,
+                stageControls = stageControls,
             )
         }
     }
+}
+
+/** Adds a titled group of stages to the list, with a note below the title where there is something to say about it. */
+private fun LazyListScope.stageGroup(
+    title: String,
+    stageIds: List<StageId>,
+    stageControls: @Composable (StageId) -> Unit,
+    note: String? = null,
+) {
+    item(key = "header_$title", contentType = "header") {
+        Column(
+            modifier = Modifier
+                .contentColumnWidth()
+                .padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (note != null) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    items(
+        items = stageIds,
+        key = { it.name },
+        contentType = { "stage_toggle" },
+    ) { stageId -> stageControls(stageId) }
+}
+
+/** The switch of one stage and, while the stage is on, the switches below it that decide how far it goes. */
+@Composable
+private fun StageControls(
+    stageId: StageId,
+    uiState: PermGrantUiState,
+    onToggleStage: (StageId, Boolean) -> Unit,
+    onToggleUndeclaredAppOps: (Boolean) -> Unit,
+    onRequestHazardousAppOps: (Boolean) -> Unit,
+) {
+    val stages = uiState.settings.stages
+    val controlsEditable = !uiState.isRunning
+    StageToggleRow(
+        title = stageId.displayName,
+        supportingText = stageId.summary,
+        checked = stages.isStageEnabled(stageId),
+        enabled = controlsEditable,
+        pendingCount = uiState.pendingByStage[stageId],
+        cautionBadge = if (stageId == StageId.BATTERY_WHITELIST) "Battery impact" else null,
+        onCheckedChange = { enabled -> onToggleStage(stageId, enabled) },
+        modifier = Modifier.contentColumnWidth(),
+    )
+
+    if (stageId == StageId.APP_OPS && stages.appOps) {
+        StageToggleRow(
+            title = "Include safe permission-less AppOps",
+            supportingText = "Also grant non-permission ops (Query Packages, Media Write, Exempt from Suspension) to non-persistent apps",
+            checked = stages.includeUndeclaredAppOps,
+            enabled = controlsEditable,
+            onCheckedChange = onToggleUndeclaredAppOps,
+            modifier = Modifier
+                .contentColumnWidth()
+                .padding(start = 16.dp),
+        )
+        StageToggleRow(
+            title = "Include hazardous / system-altering ops",
+            supportingText = "LEGACY_STORAGE, NO_ISOLATED_STORAGE, MOCK_LOCATION, ACTIVATE_VPN, WRITE_SMS, PROJECT_MEDIA, COMPUTER_CONTROL (non-persistent apps only)",
+            checked = stages.includeHazardousAppOps,
+            enabled = controlsEditable,
+            cautionBadge = "Opt-in",
+            onCheckedChange = onRequestHazardousAppOps,
+            modifier = Modifier
+                .contentColumnWidth()
+                .padding(start = 16.dp),
+        )
+    }
+
+    HorizontalDivider(
+        modifier = Modifier.contentColumnWidth(),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+    )
 }

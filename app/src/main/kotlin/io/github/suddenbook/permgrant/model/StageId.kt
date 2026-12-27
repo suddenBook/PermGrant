@@ -9,6 +9,8 @@ import kotlinx.serialization.Serializable
 enum class StageId(
     val displayName: String,
     val summary: String,
+    /** True for a stage that works on HyperOS's own permission layer and has nothing to do anywhere else. */
+    val isHyperOsOnly: Boolean = false,
 ) {
     RUNTIME_PERMISSIONS(
         displayName = "Runtime permissions",
@@ -42,4 +44,10 @@ enum class StageId(
         displayName = "Battery / Doze whitelist",
         summary = "Permanent DeviceIdle power-save allowlist and power-restriction exemption",
     ),
+    ;
+
+    companion object {
+        /** Lists the stages a device can run. */
+        fun availableOn(isHyperOs: Boolean): List<StageId> = entries.filter { isHyperOs || !it.isHyperOsOnly }
+    }
 }

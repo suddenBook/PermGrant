@@ -16,10 +16,6 @@ data class StageToggleConfig(
     val restrictedSettings: Boolean = true,
     val batteryWhitelist: Boolean = false,
 ) {
-    /** True when at least one stage is switched on. */
-    val anyStageEnabled: Boolean
-        get() = StageId.entries.any(::isStageEnabled)
-
     /** Checks whether the given stage is enabled in this toggle configuration. */
     fun isStageEnabled(stageId: StageId): Boolean = when (stageId) {
         StageId.RUNTIME_PERMISSIONS -> runtimePermissions

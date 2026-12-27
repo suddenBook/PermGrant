@@ -2,6 +2,7 @@ package io.github.suddenbook.permgrant.core
 
 import io.github.suddenbook.permgrant.model.AppOpDescriptor
 import io.github.suddenbook.permgrant.model.BatchRunReport
+import io.github.suddenbook.permgrant.model.HyperOsInfo
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
 import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
 import io.github.suddenbook.permgrant.model.StageExecutionResult
@@ -161,6 +162,26 @@ class CoreUtilitiesTest {
         assertTrue(text.contains("flagsCleared=2"))
         assertTrue(text.contains("ERR: com.bad | perm -> SecurityException"))
         assertFalse(text.contains("Status:"))
+    }
+
+    @Test
+    fun namesTheBuildInTheReportTextOnlyWhereTheRunWasOnHyperOs() {
+        val report = BatchRunReport(
+            timestampEpochMs = 0L,
+            dryRun = true,
+            cancelled = false,
+            totalElapsedMs = 1L,
+            userIds = listOf(0),
+            stageResults = emptyList(),
+            appOpsFlushed = false,
+        )
+        val build = HyperOsInfo(versionName = "HyperOS 3.0", isInternational = false).description
+
+        assertFalse(formatBatchRunReportText(report).contains("System:"))
+        assertTrue(
+            formatBatchRunReportText(report.copy(hyperOsBuild = "$build, Android 16"))
+                .contains("System: HyperOS 3.0 (China build), Android 16"),
+        )
     }
 
     @Test

@@ -1,0 +1,30 @@
+package io.github.suddenbook.permgrant.root.engine
+
+import io.github.suddenbook.permgrant.model.StageId
+
+/** States once in which order the stages of a run follow each other. The UI shows them in an order of its own. */
+internal object StageRunOrder {
+    /** Every stage there is, the one that runs first in front. */
+    val ALL: List<StageId> = listOf(
+        StageId.RUNTIME_PERMISSIONS,
+        StageId.APP_OPS,
+        StageId.NOTIFICATIONS,
+        StageId.NOTIFICATION_ACCESS,
+        StageId.BACKGROUND_DATA,
+        StageId.AUTO_REVOKE_HIBERNATION,
+        StageId.RESTRICTED_SETTINGS,
+        StageId.BATTERY_WHITELIST,
+    )
+
+    /**
+     * Arranges the stages built for a device. They have to be exactly the ones the device can run, because a stage the
+     * UI offers and nobody runs would go unnoticed.
+     */
+    fun arrange(stages: List<PermissionStage>, isHyperOs: Boolean): List<PermissionStage> {
+        val arranged = stages.sortedBy { stage -> ALL.indexOf(stage.stageId) }
+        val built = arranged.map { it.stageId }
+        val expected = ALL.filter { stageId -> isHyperOs || !stageId.isHyperOsOnly }
+        check(built == expected) { "The stages of this device are $expected, but $built were built" }
+        return arranged
+    }
+}

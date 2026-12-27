@@ -400,7 +400,7 @@ class BatchPermissionEngineTest {
         assertFalse(report.cancelled)
         assertFalse(report.aborted)
         assertEquals(emptyList<String>(), report.warnings)
-        assertEquals(StageId.entries, report.stageResults.map { it.stageId })
+        assertEquals(StageId.availableOn(isHyperOs = false), report.stageResults.map { it.stageId })
         assertEquals(listOf(0, 10), report.userIds)
         // The audit has to find work in every stage, or it would prove nothing about the paths that write.
         for (stage in report.stageResults) {
@@ -519,15 +519,18 @@ class BatchPermissionEngineTest {
         permissionGateway = fake,
         appOpsGateway = fake,
         appOpsPersistenceGateway = fake,
-        stages = listOf(
-            RuntimePermissionStage(fake, fake),
-            AppOpsStage(fake),
-            NotificationStage(fake),
-            NotificationAccessStage(fake, fake),
-            BackgroundDataStage(fake),
-            AutoRevokeHibernationStage(fake, fake),
-            RestrictedSettingsStage(fake),
-            BatteryWhitelistStage(fake),
+        stages = StageRunOrder.arrange(
+            listOf(
+                RuntimePermissionStage(fake, fake),
+                AppOpsStage(fake),
+                NotificationStage(fake),
+                NotificationAccessStage(fake, fake),
+                BackgroundDataStage(fake),
+                AutoRevokeHibernationStage(fake, fake),
+                RestrictedSettingsStage(fake),
+                BatteryWhitelistStage(fake),
+            ),
+            isHyperOs = false,
         ),
         selfPackageName = selfPackageName,
     )

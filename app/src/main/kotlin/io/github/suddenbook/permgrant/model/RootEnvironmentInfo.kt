@@ -12,4 +12,6 @@ data class RootEnvironmentInfo(
     val androidRelease: String,
     val activeUserIds: List<Int>,
     val ecmSupported: Boolean,
+    /** Present only on HyperOS and MIUI, whose own permission layer has stages of its own. */
+    val hyperOs: HyperOsInfo? = null,
 )

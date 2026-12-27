@@ -15,4 +15,6 @@ data class BatchRunReport(
     val warnings: List<String> = emptyList(),
     /** True when the run ended early because SystemServer died; the stages after that point never ran. */
     val aborted: Boolean = false,
+    /** Names the build the run took place on, which only matters on HyperOS and MIUI; null everywhere else. */
+    val hyperOsBuild: String? = null,
 )

@@ -1,6 +1,7 @@
 package io.github.suddenbook.permgrant.core
 
 import io.github.suddenbook.permgrant.fakes.FakeDeviceGateways
+import io.github.suddenbook.permgrant.model.AppOpDescriptor
 import io.github.suddenbook.permgrant.model.AppOpSafetyTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,6 +86,37 @@ class AppOpSafetyClassifierTest {
                 includeHazardous = true,
             ),
         )
+    }
+
+    @Test
+    fun blocksThePhoneCallOpsWhichChangesNothingWhereAndroidAllowsThemByDefault() {
+        fun entry(name: String, defaultMode: Int) =
+            AppOpDescriptor(100, name, "android:${name.lowercase()}", permission = null, defaultMode, switchOp = 100)
+
+        /** What any stage does with an op, under every combination of the two toggles. */
+        fun treatment(descriptor: AppOpDescriptor): List<Boolean> {
+            val tier = AppOpSafetyClassifier.classify(descriptor, mapOf(descriptor.opCode to descriptor))
+            return listOf(false, true).flatMap { undeclared ->
+                listOf(false, true).flatMap { hazardous ->
+                    listOf(
+                        AppOpSafetyClassifier.isEligibleForUndeclaredGrant(descriptor, tier, undeclared, hazardous),
+                        AppOpSafetyClassifier.isAuditedByAnyStage(descriptor, tier, undeclared, hazardous),
+                    )
+                }
+            }
+        }
+
+        for (name in listOf("PHONE_CALL_MICROPHONE", "PHONE_CALL_CAMERA")) {
+            val deniedByDefault = entry(name, PermissionFlagConstants.MODE_IGNORED)
+            assertEquals(AppOpSafetyTier.HARD_BLOCKED, AppOpSafetyClassifier.classify(deniedByDefault, emptyMap()))
+            assertTrue(treatment(deniedByDefault).none { it })
+
+            // An op of another name with the same table entry shows what would happen without the block.
+            val allowedByDefault = entry(name, PermissionFlagConstants.MODE_ALLOWED)
+            assertEquals(treatment(allowedByDefault.copy(opName = "UNLISTED")), treatment(allowedByDefault))
+        }
+        // The comparison means something only if the block does change the treatment of an op denied by default.
+        assertTrue(treatment(entry("UNLISTED", PermissionFlagConstants.MODE_IGNORED)).any { it })
     }
 
     @Test

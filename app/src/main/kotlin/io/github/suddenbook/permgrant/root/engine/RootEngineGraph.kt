@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.Process
 import io.github.suddenbook.permgrant.model.BatchRunReport
 import io.github.suddenbook.permgrant.model.ExclusionAppCandidate
+import io.github.suddenbook.permgrant.model.HyperOsInfo
 import io.github.suddenbook.permgrant.model.RootEnvironmentInfo
 import io.github.suddenbook.permgrant.model.RunConfiguration
 import io.github.suddenbook.permgrant.model.StageProgressUpdate
@@ -16,6 +17,7 @@ import io.github.suddenbook.permgrant.root.binder.BinderNotificationGateway
 import io.github.suddenbook.permgrant.root.binder.BinderPackageGateway
 import io.github.suddenbook.permgrant.root.binder.BinderPermissionGateway
 import io.github.suddenbook.permgrant.root.binder.BinderUserGateway
+import io.github.suddenbook.permgrant.root.binder.HyperOsDetector
 import io.github.suddenbook.permgrant.root.binder.ShellAppOpsPersistenceGateway
 
 /**
@@ -25,6 +27,7 @@ import io.github.suddenbook.permgrant.root.binder.ShellAppOpsPersistenceGateway
  */
 class RootEngineGraph(
     private val selfPackageName: String,
+    detectHyperOs: () -> HyperOsInfo? = HyperOsDetector::detect,
 ) {
     private val userGateway by lazy { BinderUserGateway() }
     private val packageGateway by lazy { BinderPackageGateway() }
@@ -37,6 +40,9 @@ class RootEngineGraph(
     private val deviceIdleGateway by lazy { BinderDeviceIdleGateway() }
     private val persistenceGateway by lazy { ShellAppOpsPersistenceGateway() }
 
+    /** Null on every device but one with HyperOS or MIUI. */
+    private val hyperOsInfo by lazy(detectHyperOs)
+
     private val engine by lazy {
         BatchPermissionEngine(
             userGateway = userGateway,
@@ -44,18 +50,24 @@ class RootEngineGraph(
             permissionGateway = permissionGateway,
             appOpsGateway = appOpsGateway,
             appOpsPersistenceGateway = persistenceGateway,
-            stages = listOf(
-                RuntimePermissionStage(packageGateway, permissionGateway),
-                AppOpsStage(packageGateway),
-                NotificationStage(notificationGateway),
-                NotificationAccessStage(packageGateway, notificationGateway),
-                BackgroundDataStage(networkPolicyGateway),
-                AutoRevokeHibernationStage(permissionGateway, hibernationGateway),
-                RestrictedSettingsStage(enhancedConfirmationGateway),
-                BatteryWhitelistStage(deviceIdleGateway),
-            ),
+            stages = createStages(),
             selfPackageName = selfPackageName,
         )
+    }
+
+    /** Builds the stages every device has. */
+    private fun createStages(): List<PermissionStage> {
+        val androidStages = listOf(
+            RuntimePermissionStage(packageGateway, permissionGateway),
+            AppOpsStage(packageGateway),
+            NotificationStage(notificationGateway),
+            NotificationAccessStage(packageGateway, notificationGateway),
+            BackgroundDataStage(networkPolicyGateway),
+            AutoRevokeHibernationStage(permissionGateway, hibernationGateway),
+            RestrictedSettingsStage(enhancedConfirmationGateway),
+            BatteryWhitelistStage(deviceIdleGateway),
+        )
+        return StageRunOrder.arrange(androidStages, isHyperOs = hyperOsInfo != null)
     }
 
     /** Describes the process identity and the device facts the UI shows in its status banner. */
@@ -69,6 +81,7 @@ class RootEngineGraph(
             androidRelease = Build.VERSION.RELEASE.orEmpty(),
             activeUserIds = runCatching { userGateway.getActiveUserIds() }.getOrDefault(listOf(0)),
             ecmSupported = runCatching { enhancedConfirmationGateway.isSupported() }.getOrDefault(false),
+            hyperOs = hyperOsInfo,
         )
     }
 
@@ -107,4 +120,5 @@ class RootEngineGraph(
         isCancelled: () -> Boolean,
         onProgress: (StageProgressUpdate) -> Unit,
     ): BatchRunReport = engine.execute(config = config, isCancelled = isCancelled, onProgress = onProgress)
+        .copy(hyperOsBuild = hyperOsInfo?.let { "${it.description}, Android ${Build.VERSION.RELEASE}" })
 }

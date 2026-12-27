@@ -15,6 +15,7 @@ fun formatBatchRunReportText(report: BatchRunReport): String {
     return buildString {
         appendLine("PermGrant Report — $modeLabel")
         appendLine("Timestamp: $timestampText")
+        report.hyperOsBuild?.let { build -> appendLine("System: $build") }
         appendLine("Users: ${report.userIds.joinToString(", ")}")
         appendLine("Elapsed: ${report.totalElapsedMs} ms")
         if (report.aborted) {

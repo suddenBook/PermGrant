@@ -8,7 +8,7 @@ data class PersistedAppSettings(
     val scope: GrantScopeConfig = GrantScopeConfig(),
     val stages: StageToggleConfig = StageToggleConfig(),
 ) {
-    /** True when a run with these settings has at least one app category and one stage to work on. */
-    val isRunnable: Boolean
-        get() = scope.includesAnyCategory && stages.anyStageEnabled
+    /** Whether a run with these settings has an app category and one of the device's stages to work on. */
+    fun isRunnableWith(availableStages: List<StageId>): Boolean =
+        scope.includesAnyCategory && availableStages.any(stages::isStageEnabled)
 }

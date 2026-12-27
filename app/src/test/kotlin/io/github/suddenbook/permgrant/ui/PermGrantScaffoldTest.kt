@@ -400,7 +400,7 @@ class PermGrantScaffoldTest {
         val SCREEN_PADDING = 16.dp
 
         /** Banner, actions, scope and the stages heading come before one row per stage. */
-        val CONTROL_ITEM_COUNT = 4 + StageId.entries.size
-        val LAST_STAGE = StageId.entries.last().displayName
+        val CONTROL_ITEM_COUNT = 4 + StageId.availableOn(isHyperOs = false).size
+        val LAST_STAGE = StageId.availableOn(isHyperOs = false).last().displayName
     }
 }

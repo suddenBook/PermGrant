@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.model.BatchRunReport
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
+import io.github.suddenbook.permgrant.model.HyperOsInfo
 import io.github.suddenbook.permgrant.model.PersistedAppSettings
 import io.github.suddenbook.permgrant.model.StageId
 import io.github.suddenbook.permgrant.model.StageProgressUpdate
@@ -241,6 +242,22 @@ class PermGrantUiRobolectricTest {
         composeRule.onNodeWithText("Bank")
             .assertWidthIsEqualTo(840.dp)
             .assertLeftPositionInRootIsEqualTo((windowWidth() - 840.dp) / 2)
+    }
+
+    @Test
+    fun rootBannerNamesTheHyperOsVersionAndTheKindOfBuild() {
+        var hyperOs by mutableStateOf(HYPEROS)
+        composeRule.setContent {
+            PermGrantTheme(dynamicColor = false) {
+                ControlScreenUnderTest(connectedUiState(hyperOs = hyperOs))
+            }
+        }
+        composeRule.onNodeWithText("Android 17 (API 37) · Users 0 · ECM active · HyperOS 3.0 (China build)")
+            .assertIsDisplayed()
+
+        composeRule.runOnIdle { hyperOs = HYPEROS.copy(isInternational = true) }
+
+        composeRule.onNodeWithText("HyperOS 3.0 (international build)", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -472,6 +489,8 @@ class PermGrantUiRobolectricTest {
         const val RUN_PROGRESS_LINE = "Granting 1/2: AppOps (User 10 · 3/8)"
         const val ROOT_BANNER = "KernelSU 3.4.2 · uid 0"
         const val WIDE_WINDOW = "w1280dp-h800dp"
+
+        val HYPEROS = HyperOsInfo(versionName = "HyperOS 3.0", isInternational = false)
 
         /** Insets at the sides of the window, as a cutout or a side navigation bar gives in landscape. */
         val START_INSET = 40.dp

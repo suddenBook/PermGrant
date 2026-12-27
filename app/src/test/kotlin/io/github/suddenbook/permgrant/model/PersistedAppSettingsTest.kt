@@ -25,13 +25,12 @@ class PersistedAppSettingsTest {
     }
 
     @Test
-    fun anyStageEnabledIsFalseOnlyWhenEveryStageIsOff() {
-        val allOff = StageId.entries.fold(StageToggleConfig()) { config, stageId -> config.withStage(stageId, false) }
+    fun hyperOsStagesAreAvailableOnlyOnHyperOs() {
+        val everywhere = StageId.availableOn(isHyperOs = false)
 
-        assertFalse(allOff.anyStageEnabled)
-        for (stageId in StageId.entries) {
-            assertTrue("$stageId", allOff.withStage(stageId, true).anyStageEnabled)
-        }
+        assertEquals(8, everywhere.size)
+        assertTrue(everywhere.none { it.isHyperOsOnly })
+        assertEquals(StageId.entries, StageId.availableOn(isHyperOs = true))
     }
 
     @Test
@@ -50,9 +49,17 @@ class PersistedAppSettingsTest {
         val noStages = StageId.entries.fold(StageToggleConfig()) { config, stageId -> config.withStage(stageId, false) }
         val noCategories = GrantScopeConfig(includeThirdParty = false, includeSystem = false)
 
-        assertTrue(PersistedAppSettings().isRunnable)
-        assertTrue(PersistedAppSettings(scope = GrantScopeConfig(includeThirdParty = false)).isRunnable)
-        assertFalse(PersistedAppSettings(scope = noCategories).isRunnable)
-        assertFalse(PersistedAppSettings(stages = noStages).isRunnable)
+        assertTrue(PersistedAppSettings().isRunnableWith(StageId.entries))
+        assertTrue(
+            PersistedAppSettings(scope = GrantScopeConfig(includeThirdParty = false)).isRunnableWith(StageId.entries),
+        )
+        assertFalse(PersistedAppSettings(scope = noCategories).isRunnableWith(StageId.entries))
+        assertFalse(PersistedAppSettings(stages = noStages).isRunnableWith(StageId.entries))
+        for (stageId in StageId.entries) {
+            val onlyThisStage = PersistedAppSettings(stages = noStages.withStage(stageId, true))
+            assertTrue("$stageId", onlyThisStage.isRunnableWith(StageId.entries))
+            // A stage the device does not have is no reason to start a run.
+            assertFalse("$stageId", onlyThisStage.isRunnableWith(StageId.entries - stageId))
+        }
     }
 }

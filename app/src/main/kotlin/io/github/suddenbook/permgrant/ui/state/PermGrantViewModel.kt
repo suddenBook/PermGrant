@@ -165,7 +165,7 @@ class PermGrantViewModel(
                 showMessage(describe("Could not read settings, so nothing was started", error))
                 return@launch
             }
-            if (!stored.isRunnable) return@launch
+            if (!stored.isRunnableWith(uiState.value.availableStages)) return@launch
             local.update { it.copy(userMessage = null) }
             session.startRun(RunConfiguration(scope = stored.scope, stages = stored.stages, dryRun = dryRun))
         }

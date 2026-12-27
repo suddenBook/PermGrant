@@ -18,6 +18,10 @@ object AppOpSafetyClassifier {
         "OP_RESERVED_FOR_TESTING",
         "RESERVED_FOR_TESTING",
         "RAPID_CLEAR_NOTIFICATIONS_BY_LISTENER",
+        // The platform notes with these what a phone call uses. HyperOS denies them by default, which alone would make
+        // them look like something an app lacks.
+        "PHONE_CALL_MICROPHONE",
+        "PHONE_CALL_CAMERA",
     )
 
     /**

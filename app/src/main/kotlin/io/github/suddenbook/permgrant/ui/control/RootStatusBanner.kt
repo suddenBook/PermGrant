@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import io.github.suddenbook.permgrant.R
 import io.github.suddenbook.permgrant.data.RootConnectionState
 
-/** Displays the live privileged RootService status (backend, API level, users, ECM support) or retry action. */
+/** Displays the live privileged RootService status (backend, API level, users, ECM, HyperOS) or retry action. */
 @Composable
 fun RootStatusBanner(
     rootState: RootConnectionState,
@@ -89,9 +89,10 @@ fun RootStatusBanner(
                             style = MaterialTheme.typography.titleSmall,
                         )
                         val ecmText = if (rootState.info.ecmSupported) "ECM active" else "Legacy restricted"
+                        val vendorText = rootState.info.hyperOs?.let { " · ${it.description}" }.orEmpty()
                         Text(
                             text = "Android ${rootState.info.androidRelease} (API ${rootState.info.sdkInt}) · " +
-                                "Users ${rootState.info.activeUserIds.joinToString(", ")} · $ecmText",
+                                "Users ${rootState.info.activeUserIds.joinToString(", ")} · $ecmText$vendorText",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
