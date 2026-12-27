@@ -44,6 +44,7 @@ class StageRunOrderTest {
             StageId.HYPEROS_PERMISSIONS to listOf(StageId.RUNTIME_PERMISSIONS, StageId.APP_OPS),
             StageId.HYPEROS_GRANT_RECORD to grantsHyperOsTakesBack,
             StageId.NOTIFICATION_ACCESS to listOf(StageId.HYPEROS_AUTOSTART),
+            StageId.BATTERY_WHITELIST to listOf(StageId.HYPEROS_BATTERY),
         )
 
         for ((stage, needed) in neededBefore) {

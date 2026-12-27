@@ -764,6 +764,7 @@ class BatchPermissionEngineTest {
             batteryWhitelist = true,
             hyperOsPermissions = true,
             hyperOsAutostart = true,
+            hyperOsBattery = true,
         )
     }
 }

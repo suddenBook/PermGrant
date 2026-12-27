@@ -8,7 +8,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class StageId(
     val displayName: String,
-    val summary: String,
+    private val summary: String,
+    /** Takes the place of the summary on HyperOS, where a stage may not achieve what it does elsewhere. */
+    private val summaryOnHyperOs: String = summary,
     /** True for a stage that works on HyperOS's own permission layer and has nothing to do anywhere else. */
     val isHyperOsOnly: Boolean = false,
 ) {
@@ -43,6 +45,8 @@ enum class StageId(
     BATTERY_WHITELIST(
         displayName = "Battery / Doze whitelist",
         summary = "Permanent DeviceIdle power-save allowlist and power-restriction exemption",
+        summaryOnHyperOs = "DeviceIdle power-save allowlist and power-restriction exemption. HyperOS keeps only apps " +
+            "with \"No restrictions\" there for good",
     ),
     HYPEROS_PERMISSIONS(
         displayName = "HyperOS permissions",
@@ -68,7 +72,16 @@ enum class StageId(
             "has created so far",
         isHyperOsOnly = true,
     ),
+    HYPEROS_BATTERY(
+        displayName = "Battery saver: No restrictions",
+        summary = "Keeps HyperOS from freezing third-party apps in the background and from dropping them from the " +
+            "Doze allowlist",
+        isHyperOsOnly = true,
+    ),
     ;
+
+    /** Says what the stage does on the kind of device it runs on. */
+    fun summaryOn(isHyperOs: Boolean): String = if (isHyperOs) summaryOnHyperOs else summary
 
     companion object {
         /** Lists the stages a device can run. */

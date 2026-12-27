@@ -128,7 +128,7 @@ class HyperOsEngineTest {
 
         fun run(
             dryRun: Boolean,
-            stages: StageToggleConfig = StageToggleConfig(batteryWhitelist = true),
+            stages: StageToggleConfig = StageToggleConfig(batteryWhitelist = true, hyperOsBattery = true),
         ): BatchRunReport {
             fake.mutatingCalls.clear()
             val enforcingOps = if (fake.isInternational) emptyMap() else HyperOsRuntimePermissions.ENFORCING_OPS
@@ -159,6 +159,7 @@ class HyperOsEngineTest {
                             sdkInt = 36,
                             pause = { display.letTimePass() },
                         ),
+                        HyperOsBatteryStage(fake, fake),
                     ),
                     isHyperOs = true,
                 ),

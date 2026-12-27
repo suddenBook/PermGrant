@@ -66,6 +66,15 @@ class BinderPackageGateway(
         Int::class.javaPrimitiveType!!,
     )
 
+    private val queryIntentActivitiesMethod = ReflectionMethodResolver.findMethodOrNull(
+        packageManagerService.javaClass,
+        "queryIntentActivities",
+        Intent::class.java,
+        String::class.java,
+        Long::class.javaPrimitiveType!!,
+        Int::class.javaPrimitiveType!!,
+    )
+
     private val getApplicationInfoMethod = ReflectionMethodResolver.findMethodOrNull(
         packageManagerService.javaClass,
         "getApplicationInfo",
@@ -161,6 +170,25 @@ class BinderPackageGateway(
             components.add(ServiceComponentDescriptor(packageName = packageName, className = className))
         }
         return components.toList()
+    }
+
+    /** Queries the two kinds of front door the platform builds a launch intent from, for all packages at once. */
+    override fun queryLaunchablePackages(userId: Int): Set<String> {
+        val method = queryIntentActivitiesMethod ?: error("IPackageManager.queryIntentActivities not found")
+        val packageNames = HashSet<String>()
+        for (category in listOf(Intent.CATEGORY_INFO, Intent.CATEGORY_LAUNCHER)) {
+            val slice = ReflectionMethodResolver.invokeUnwrapped(
+                method,
+                packageManagerService,
+                Intent(Intent.ACTION_MAIN).addCategory(category),
+                null,
+                0L,
+                userId,
+            )
+            unwrapParceledListSlice(slice)
+                .mapNotNullTo(packageNames) { resolved -> (resolved as? ResolveInfo)?.activityInfo?.packageName }
+        }
+        return packageNames
     }
 
     override fun readManifestFlags(packageName: String, flagNames: Set<String>, userId: Int): Set<String> {

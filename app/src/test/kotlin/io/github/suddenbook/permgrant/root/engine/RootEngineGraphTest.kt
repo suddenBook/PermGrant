@@ -93,7 +93,7 @@ class RootEngineGraphTest {
 
         val taken = host.calls.filter { it.startsWith("get ") }.map { it.removePrefix("get ") }
         val released = host.calls.filter { it.startsWith("remove ") }.map { it.removePrefix("remove ") }
-        assertTrue("$taken", taken.containsAll(listOf(PERMISSION_MANAGER, SYSTEM_UI)))
+        assertTrue("$taken", taken.containsAll(listOf(PERMISSION_MANAGER, BATTERY_SAVER, SYSTEM_UI)))
         assertEquals(taken.sorted(), released.sorted())
     }
 
@@ -158,6 +158,7 @@ class RootEngineGraphTest {
         val CHINA_BUILD = HyperOsInfo("HyperOS 3.0", isInternational = false)
         val LISTENER = ComponentName("com.example.watch", "com.example.watch.Listener")
         const val PERMISSION_MANAGER = "com.lbe.security.miui.permmgr 0"
+        const val BATTERY_SAVER = "com.miui.powerkeeper.configure 0"
         const val SYSTEM_UI = "statusbar.notification 0"
     }
 }

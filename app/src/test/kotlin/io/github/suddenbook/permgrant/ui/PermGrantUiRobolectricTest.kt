@@ -23,6 +23,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -289,6 +290,36 @@ class PermGrantUiRobolectricTest {
         composeRule.runOnIdle { stages = StageToggleConfig(hyperOsNotificationDisplay = false) }
         composeRule.onNodeWithText(SENSITIVE_SWITCHES).assertIsDisplayed()
         composeRule.onNodeWithText(NOTIFICATION_SOUNDS).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = TALL_WINDOW)
+    fun theStagesThatCostBatteryAndNoOthersSaySo() {
+        setControlScreen(connectedUiState(hyperOs = HYPEROS))
+
+        val rowsWithBadge = StageId.entries.filter { stageId ->
+            val row = composeRule.onNodeWithText(stageId.displayName).fetchSemanticsNode()
+            hasText("Battery impact").matches(row)
+        }
+
+        assertEquals(listOf(StageId.BATTERY_WHITELIST, StageId.HYPEROS_BATTERY), rowsWithBadge)
+    }
+
+    @Test
+    @Config(qualifiers = TALL_WINDOW)
+    fun batteryAllowlistPromisesToBePermanentOnlyWhereItIs() {
+        var state by mutableStateOf(connectedUiState())
+        composeRule.setContent {
+            PermGrantTheme(dynamicColor = false) {
+                ControlScreenUnderTest(state)
+            }
+        }
+        val permanent = composeRule.onNodeWithText("Permanent DeviceIdle", substring = true)
+        permanent.assertIsDisplayed()
+
+        composeRule.runOnIdle { state = connectedUiState(hyperOs = HYPEROS) }
+
+        permanent.assertDoesNotExist()
     }
 
     @Test

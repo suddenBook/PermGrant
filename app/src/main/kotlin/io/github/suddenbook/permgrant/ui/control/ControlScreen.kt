@@ -173,11 +173,11 @@ private fun StageControls(
     val controlsEditable = !uiState.isRunning
     StageToggleRow(
         title = stageId.displayName,
-        supportingText = stageId.summary,
+        supportingText = stageId.summaryOn(uiState.isHyperOs),
         checked = stages.isStageEnabled(stageId),
         enabled = controlsEditable,
         pendingCount = uiState.pendingByStage[stageId],
-        cautionBadge = if (stageId == StageId.BATTERY_WHITELIST) "Battery impact" else null,
+        cautionBadge = if (stageId in STAGES_WITH_BATTERY_IMPACT) "Battery impact" else null,
         onCheckedChange = { enabled -> onToggleStage(stageId, enabled) },
         modifier = Modifier.contentColumnWidth(),
     )
@@ -248,3 +248,5 @@ private fun SubSwitchRow(
             .padding(start = 16.dp),
     )
 }
+
+private val STAGES_WITH_BATTERY_IMPACT = setOf(StageId.BATTERY_WHITELIST, StageId.HYPEROS_BATTERY)

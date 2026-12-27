@@ -1,6 +1,9 @@
 package io.github.suddenbook.permgrant.root.binder
 
+import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PermissionInfo
+import android.content.pm.ResolveInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,8 +13,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Runs the binder adapters against real framework classes: the typed PermissionInfo they read and the hidden
- * AppOpsManager tables they reflect.
+ * Runs the binder adapters against real framework classes: the intents they send, the typed PermissionInfo they read
+ * and the hidden AppOpsManager tables they reflect.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -54,6 +57,35 @@ class BinderFrameworkTypesTest {
         fun setUidMode(code: Int, uid: Int, mode: Int) = Unit
         fun getUidOps(uid: Int, ops: IntArray?): List<Any>? = storedOps
         fun getOpsForPackage(uid: Int, packageName: String, ops: IntArray?): List<Any>? = storedOps
+    }
+
+    /** Knows one kind of front door per package and answers for all packages the way an implicit intent is resolved. */
+    @Suppress("unused")
+    private class SyntheticPackageManager(private val frontDoors: Map<String, String>) {
+        fun checkPermission(permission: String, packageName: String, userId: Int): Int = 0
+        fun queryIntentActivities(
+            intent: Intent,
+            resolvedType: String?,
+            flags: Long,
+            userId: Int,
+        ): List<ResolveInfo> = frontDoors
+            .filterValues { category -> intent.action == Intent.ACTION_MAIN && intent.categories == setOf(category) }
+            .map { (name, _) -> ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = name } } }
+    }
+
+    @Test
+    fun countsAnInfoActivityAsAFrontDoorJustLikeALauncherEntry() {
+        val gateway = BinderPackageGateway(
+            SyntheticPackageManager(
+                mapOf(
+                    "com.example.chat" to Intent.CATEGORY_LAUNCHER,
+                    "com.example.keyboard" to Intent.CATEGORY_INFO,
+                    "com.example.home" to Intent.CATEGORY_HOME,
+                ),
+            ),
+        )
+
+        assertEquals(setOf("com.example.chat", "com.example.keyboard"), gateway.queryLaunchablePackages(userId = 0))
     }
 
     @Test

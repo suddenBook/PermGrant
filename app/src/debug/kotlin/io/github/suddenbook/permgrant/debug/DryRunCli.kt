@@ -3,6 +3,7 @@ package io.github.suddenbook.permgrant.debug
 import io.github.suddenbook.permgrant.core.PermGrantJson
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
 import io.github.suddenbook.permgrant.model.RunConfiguration
+import io.github.suddenbook.permgrant.model.StageId
 import io.github.suddenbook.permgrant.model.StageToggleConfig
 import io.github.suddenbook.permgrant.root.engine.RootEngineGraph
 import org.lsposed.hiddenapibypass.HiddenApiBypass
@@ -41,13 +42,17 @@ object DryRunCli {
         exitProcess(exitCode)
     }
 
-    /** Every stage and every AppOps tier is audited unless the defaults are asked for. */
-    private fun stagesFor(args: Array<String>): StageToggleConfig =
-        if ("--defaults" in args) {
-            StageToggleConfig()
-        } else {
-            StageToggleConfig(includeHazardousAppOps = true, batteryWhitelist = true)
-        }
+    /** Every stage is audited, with every switch below it on, unless the defaults are asked for. */
+    private fun stagesFor(args: Array<String>): StageToggleConfig {
+        if ("--defaults" in args) return StageToggleConfig()
+        val withEverySwitch = StageToggleConfig(
+            includeUndeclaredAppOps = true,
+            includeHazardousAppOps = true,
+            includeSensitiveHyperOsSwitches = true,
+            includeNotificationSounds = true,
+        )
+        return StageId.entries.fold(withEverySwitch) { stages, stageId -> stages.withStage(stageId, true) }
+    }
 
     private fun liftHiddenApiRestrictions() {
         try {

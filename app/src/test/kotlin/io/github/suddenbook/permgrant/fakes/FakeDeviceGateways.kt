@@ -12,6 +12,7 @@ import io.github.suddenbook.permgrant.root.engine.RunCancellation
 import io.github.suddenbook.permgrant.root.engine.StageExecutionContext
 import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
 import io.github.suddenbook.permgrant.root.gateway.AppOpsPersistenceGateway
+import io.github.suddenbook.permgrant.root.gateway.BatteryStrategyGateway
 import io.github.suddenbook.permgrant.root.gateway.DeviceIdleGateway
 import io.github.suddenbook.permgrant.root.gateway.EnhancedConfirmationGateway
 import io.github.suddenbook.permgrant.root.gateway.GrantRecordGateway
@@ -47,7 +48,8 @@ class FakeDeviceGateways :
     HyperOsPlatformGateway,
     MediaAccessGateway,
     HiddenAppsGateway,
-    GrantRecordGateway {
+    GrantRecordGateway,
+    BatteryStrategyGateway {
 
     /** Every gateway call in order, rendered as "name(arguments)". */
     val calls: MutableList<String> = ArrayList()
@@ -158,6 +160,9 @@ class FakeDeviceGateways :
     /** Meta-data flags the manifest of a package declares as true. */
     val manifestFlags: MutableMap<String, Set<String>> = HashMap()
 
+    /** Packages with a launcher entry. */
+    val launchablePackages: MutableSet<String> = HashSet()
+
     /** Names of the meta-data the manifest of a package declares, whatever its value. */
     val declaredMetaData: MutableMap<String, Set<String>> = HashMap()
 
@@ -191,6 +196,12 @@ class FakeDeviceGateways :
     /** True models the permission manager up to Android 15, which takes back every grant a record leaves out. */
     var recordingAppliesEverything: Boolean = false
     private val recordsInProgress: MutableSet<Triple<Int, String, Int>> = HashSet()
+
+    /** Battery strategy per package; null models a device without that battery saver. */
+    var batteryStrategies: MutableMap<String, String>? = null
+
+    /** Packages whose battery strategy stays as it is. */
+    val batteryStrategyChangeIgnored: MutableSet<String> = HashSet()
 
     /**
      * Makes every later call whose rendering starts with [callPrefix] throw what [error] builds; a null lets that
@@ -241,6 +252,11 @@ class FakeDeviceGateways :
     override fun queryNotificationListenerServices(userId: Int): List<ServiceComponentDescriptor> {
         observe("queryNotificationListenerServices($userId)")
         return listenerServicesByUser[userId].orEmpty()
+    }
+
+    override fun queryLaunchablePackages(userId: Int): Set<String> {
+        observe("queryLaunchablePackages($userId)")
+        return launchablePackages.toSet()
     }
 
     override fun readManifestFlags(packageName: String, flagNames: Set<String>, userId: Int): Set<String> {
@@ -540,13 +556,27 @@ class FakeDeviceGateways :
         }
     }
 
+    override fun readStrategies(): Map<String, String>? {
+        observe("readStrategies()")
+        return batteryStrategies?.toMap()
+    }
+
+    override fun setUnrestricted(packageName: String) {
+        mutate("setUnrestricted($packageName)")
+        if (packageName in batteryStrategyChangeIgnored) return
+        batteryStrategies?.replace(packageName, BatteryStrategyGateway.UNRESTRICTED)
+    }
+
     /** Turns this device into one with HyperOS, whose permission manager has denied [apps] what it denies by default. */
     fun becomeHyperOs(vararg apps: InstalledAppDescriptor) {
         val switches = HyperOsSwitches.PERMISSIONS +
             listOf(HyperOsSwitches.AUTO_START, HyperOsSwitches.AUTO_START_DISPLAY, HyperOsSwitches.BOOT_COMPLETED)
         switches.associateTo(vendorOps) { it.opCode to PermissionFlagConstants.MODE_ALLOWED }
+        batteryStrategies = LinkedHashMap()
         for (app in apps) {
             restoreHyperOsDefaults(app)
+            batteryStrategies?.put(app.packageName, "miuiAuto")
+            launchablePackages.add(app.packageName)
         }
     }
 

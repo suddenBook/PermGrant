@@ -72,6 +72,7 @@ class PersistedAppSettingsSerializerTest {
                 hyperOsGrantRecord = true,
                 hyperOsNotificationDisplay = true,
                 includeNotificationSounds = true,
+                hyperOsBattery = false,
             ),
             decoded.stages,
         )
