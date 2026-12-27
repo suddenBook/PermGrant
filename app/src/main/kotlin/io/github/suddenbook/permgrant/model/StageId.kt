@@ -72,6 +72,11 @@ enum class StageId(
             "has created so far",
         isHyperOsOnly = true,
     ),
+    HYPEROS_NETWORK(
+        displayName = "Network access",
+        summary = "Wi-Fi, and mobile data on the inserted SIM cards, for apps that were cut off in the Security app",
+        isHyperOsOnly = true,
+    ),
     HYPEROS_BATTERY(
         displayName = "Battery saver: No restrictions",
         summary = "Keeps HyperOS from freezing third-party apps in the background and from dropping them from the " +

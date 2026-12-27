@@ -20,6 +20,7 @@ internal object StageRunOrder {
         StageId.BACKGROUND_DATA,
         StageId.AUTO_REVOKE_HIBERNATION,
         StageId.RESTRICTED_SETTINGS,
+        StageId.HYPEROS_NETWORK,
         // The battery saver keeps only the apps this stage exempts on the allowlist the last one fills.
         StageId.HYPEROS_BATTERY,
         StageId.BATTERY_WHITELIST,

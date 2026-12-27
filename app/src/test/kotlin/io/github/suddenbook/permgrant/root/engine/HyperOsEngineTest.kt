@@ -3,6 +3,7 @@ package io.github.suddenbook.permgrant.root.engine
 import android.app.NotificationManager
 import io.github.suddenbook.permgrant.core.HyperOsRuntimePermissions
 import io.github.suddenbook.permgrant.fakes.FakeDeviceGateways
+import io.github.suddenbook.permgrant.fakes.FakeNetworkAccessGateway
 import io.github.suddenbook.permgrant.fakes.FakeNotificationDisplay
 import io.github.suddenbook.permgrant.model.BatchRunReport
 import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
@@ -10,6 +11,7 @@ import io.github.suddenbook.permgrant.model.NotificationChannelDescriptor
 import io.github.suddenbook.permgrant.model.RunConfiguration
 import io.github.suddenbook.permgrant.model.StageId
 import io.github.suddenbook.permgrant.model.StageToggleConfig
+import io.github.suddenbook.permgrant.root.gateway.NetworkAccessGateway
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,7 +45,7 @@ class HyperOsEngineTest {
 
                 val audit = device.run(dryRun = true)
                 assertEquals(build, emptyList<String>(), device.fake.mutatingCalls)
-                assertEquals(build, emptyList<String>(), device.display.changes)
+                assertEquals(build, emptyList<String>(), device.display.changes + device.network.changes)
                 for (stageId in StageId.entries.filter { it.isHyperOsOnly }) {
                     // International builds start with every notification switch on.
                     if (isInternational && stageId == StageId.HYPEROS_NOTIFICATION_DISPLAY) continue
@@ -125,6 +127,7 @@ class HyperOsEngineTest {
             channels[app.uid to app.packageName] =
                 listOf(NotificationChannelDescriptor("messages", NotificationManager.IMPORTANCE_HIGH))
         }
+        val network = FakeNetworkAccessGateway(listOf(app)).apply { cutOff(app, NetworkAccessGateway.Network.WIFI) }
 
         fun run(
             dryRun: Boolean,
@@ -159,6 +162,7 @@ class HyperOsEngineTest {
                             sdkInt = 36,
                             pause = { display.letTimePass() },
                         ),
+                        HyperOsNetworkStage(network, pause = {}),
                         HyperOsBatteryStage(fake, fake),
                     ),
                     isHyperOs = true,

@@ -7,6 +7,7 @@ import io.github.suddenbook.permgrant.root.binder.LbeGrantRecordGateway
 import io.github.suddenbook.permgrant.root.binder.MediaProviderAccessGateway
 import io.github.suddenbook.permgrant.root.binder.PowerKeeperBatteryStrategyGateway
 import io.github.suddenbook.permgrant.root.binder.ReflectedHyperOsPlatformGateway
+import io.github.suddenbook.permgrant.root.binder.SecurityAppNetworkAccessGateway
 import io.github.suddenbook.permgrant.root.binder.SecurityServiceHiddenAppsGateway
 import io.github.suddenbook.permgrant.root.binder.SystemUiNotificationFilterGateway
 import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
@@ -24,6 +25,7 @@ internal class HyperOsGraph(
     private val platformGateway = ReflectedHyperOsPlatformGateway(isInternational)
     private val mediaAccessGateway = MediaProviderAccessGateway()
     private val grantRecordGateway = LbeGrantRecordGateway(packageGateway, permissionGateway, platformGateway)
+    private val networkAccessGateway = SecurityAppNetworkAccessGateway()
     private val batteryStrategyGateway = PowerKeeperBatteryStrategyGateway()
 
     /** Knows for which apps notifications are to stay off. */
@@ -50,6 +52,7 @@ internal class HyperOsGraph(
             appOpsGateway = appOpsGateway,
             platformGateway = platformGateway,
         ),
+        HyperOsNetworkStage(networkAccessGateway),
         HyperOsBatteryStage(packageGateway, batteryStrategyGateway),
     )
 
@@ -57,6 +60,7 @@ internal class HyperOsGraph(
     override fun close() {
         mediaAccessGateway.close()
         grantRecordGateway.close()
+        networkAccessGateway.close()
         batteryStrategyGateway.close()
     }
 }
