@@ -64,7 +64,7 @@ class RootEngineGraph(
             RuntimePermissionStage(packageGateway, permissionGateway, hyperOs?.enforcingOps.orEmpty()),
             AppOpsStage(packageGateway),
             NotificationStage(notificationGateway),
-            NotificationAccessStage(packageGateway, notificationGateway),
+            NotificationAccessStage(packageGateway, notificationGateway, reconnectsListeners = hyperOs != null),
             BackgroundDataStage(networkPolicyGateway),
             AutoRevokeHibernationStage(permissionGateway, hibernationGateway),
             RestrictedSettingsStage(enhancedConfirmationGateway),

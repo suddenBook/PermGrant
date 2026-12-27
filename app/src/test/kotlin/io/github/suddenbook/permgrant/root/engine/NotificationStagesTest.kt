@@ -224,6 +224,51 @@ class NotificationStagesTest {
     }
 
     @Test
+    fun repeatsTheGrantOfOneApprovedListenerPerUserSoThatThePlatformConnectsThemAll() {
+        val fake = deviceWithApprovedListeners()
+
+        assertEquals(emptyList<String>(), fake.mutatingCallsOf { runAccessStage(fake, dryRun = false) })
+        assertEquals(
+            emptyList<String>(),
+            fake.mutatingCallsOf { runAccessStage(fake, dryRun = true, reconnectsListeners = true) },
+        )
+
+        var result: StageExecutionResult? = null
+        assertEquals(
+            // The user excluded the app whose listener the platform names first.
+            listOf(
+                "setNotificationListenerAccessGranted(com.example.watch/com.example.watch.Listener, 0, true)",
+                "setNotificationListenerAccessGranted(com.example.watch/com.example.watch.Listener, 10, true)",
+            ),
+            fake.mutatingCallsOf { result = runAccessStage(fake, dryRun = false, reconnectsListeners = true) },
+        )
+        // Two listeners and the op of their two owners were in place before, and that is all there is to count.
+        for (user in checkNotNull(result).perUserMetrics) {
+            assertEquals(4, user.alreadyCleanCount)
+            assertEquals(4, statusCount(user))
+        }
+    }
+
+    @Test
+    fun countsAReconnectThatFailsAndAttemptsNoneAfterACancel() {
+        val failing = deviceWithApprovedListeners()
+        failing.failCalls("setNotificationListenerAccessGranted(") { SecurityException("no") }
+        val metrics = runAccessStage(failing, dryRun = false, reconnectsListeners = true).perUserMetrics.first()
+        assertEquals(1, metrics.failedCount)
+        assertEquals(
+            listOf("com.example.watch/com.example.watch.Listener (reconnect) -> SecurityException: no"),
+            metrics.errorSamples,
+        )
+
+        val cancelled = deviceWithApprovedListeners()
+        val afterTheFirstRead = RunCancellation { cancelled.calls.any { it.startsWith("getEnabledNotification") } }
+        NotificationAccessStage(cancelled, cancelled, reconnectsListeners = true).execute(
+            cancelled.stageContext(RunConfiguration(dryRun = false), cancellation = afterTheFirstRead),
+        ) { _, _, _ -> }
+        assertEquals(emptyList<String>(), cancelled.mutatingCalls)
+    }
+
+    @Test
     fun keepsTheSensitiveNotificationOpAwayFromCoreUids() {
         val fake = FakeDeviceGateways()
         val systemOwner = app("com.android.systemlistener", 1000)
@@ -362,6 +407,30 @@ class NotificationStagesTest {
         assertTrue(fake.mutatingCalls.none { it.contains("com.example.dnd.pending") })
     }
 
+    /** Two users with the same three approved listeners, of which the first belongs to an app out of scope. */
+    private fun deviceWithApprovedListeners(): FakeDeviceGateways {
+        val fake = FakeDeviceGateways()
+        val listeners = listOf("com.example.excluded", "com.example.watch", "com.example.car")
+            .map { packageName -> ServiceComponentDescriptor(packageName, "$packageName.Listener") }
+        for (userId in listOf(0, 10)) {
+            fake.listenerServicesByUser[userId] = listeners
+            fake.enabledListenersByUser[userId] = listeners.toMutableSet()
+            fake.packagesByUser[userId] = listeners.drop(1).mapIndexedTo(ArrayList()) { index, listener ->
+                app(listener.packageName, userId * 100_000 + 10330 + index, userId = userId)
+            }
+            for (owner in fake.packagesByUser.getValue(userId)) {
+                fake.pkgOpModes[Triple(148, owner.uid, owner.packageName)] = PermissionFlagConstants.MODE_ALLOWED
+            }
+        }
+        return fake
+    }
+
+    private fun FakeDeviceGateways.mutatingCallsOf(run: () -> Unit): List<String> {
+        mutatingCalls.clear()
+        run()
+        return mutatingCalls.toList()
+    }
+
     private fun dndDevice(): FakeDeviceGateways {
         val fake = FakeDeviceGateways()
         for (userId in listOf(0, 10)) {
@@ -410,6 +479,10 @@ class NotificationStagesTest {
             .perUserMetrics
             .single()
 
-    private fun runAccessStage(fake: FakeDeviceGateways, dryRun: Boolean): StageExecutionResult =
-        NotificationAccessStage(fake, fake).execute(fake.stageContext(RunConfiguration(dryRun = dryRun))) { _, _, _ -> }
+    private fun runAccessStage(
+        fake: FakeDeviceGateways,
+        dryRun: Boolean,
+        reconnectsListeners: Boolean = false,
+    ): StageExecutionResult = NotificationAccessStage(fake, fake, reconnectsListeners)
+        .execute(fake.stageContext(RunConfiguration(dryRun = dryRun))) { _, _, _ -> }
 }

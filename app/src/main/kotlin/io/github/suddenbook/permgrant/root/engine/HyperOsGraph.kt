@@ -3,6 +3,7 @@ package io.github.suddenbook.permgrant.root.engine
 import io.github.suddenbook.permgrant.core.HyperOsRuntimePermissions
 import io.github.suddenbook.permgrant.core.HyperOsSwitch
 import io.github.suddenbook.permgrant.root.binder.MediaProviderAccessGateway
+import io.github.suddenbook.permgrant.root.binder.ReflectedHyperOsPlatformGateway
 import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
 import io.github.suddenbook.permgrant.root.gateway.PackageGateway
 import io.github.suddenbook.permgrant.root.gateway.PermissionGateway
@@ -14,6 +15,7 @@ internal class HyperOsGraph(
     private val permissionGateway: PermissionGateway,
     private val appOpsGateway: AppOpsGateway,
 ) : AutoCloseable {
+    private val platformGateway = ReflectedHyperOsPlatformGateway(isInternational)
     private val mediaAccessGateway = MediaProviderAccessGateway()
 
     /** Runtime permissions that need an op opened along with them; builds for China define them, others do not. */
@@ -23,6 +25,7 @@ internal class HyperOsGraph(
     /** Builds the stages only HyperOS has. */
     fun createStages(): List<PermissionStage> = listOf(
         HyperOsPermissionStage(packageGateway, permissionGateway, appOpsGateway, mediaAccessGateway, enforcingOps),
+        HyperOsAutostartStage(appOpsGateway, platformGateway),
     )
 
     /** Lets go of the apps behind the gateways, which stay in memory for as long as the root process holds on to them. */

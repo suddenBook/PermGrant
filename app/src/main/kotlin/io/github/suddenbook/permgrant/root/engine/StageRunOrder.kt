@@ -10,6 +10,8 @@ internal object StageRunOrder {
         StageId.APP_OPS,
         // Lifts what still limits the grants of the two stages before it.
         StageId.HYPEROS_PERMISSIONS,
+        // A notification listener is connected only while its app may autostart, so this comes before the grant.
+        StageId.HYPEROS_AUTOSTART,
         StageId.NOTIFICATIONS,
         StageId.NOTIFICATION_ACCESS,
         StageId.BACKGROUND_DATA,

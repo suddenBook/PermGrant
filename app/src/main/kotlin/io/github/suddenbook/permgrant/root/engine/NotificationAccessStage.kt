@@ -16,10 +16,14 @@ import io.github.suddenbook.permgrant.root.gateway.PackageGateway
  *
  * Grants are counted from what the platform reports afterwards, read once per user, and not from the fact that the
  * call returned.
+ *
+ * @param reconnectsListeners true where the platform refuses to connect the listener of an app that may not autostart
+ * and does not try again once it may. A grant run then has it try again, also for listeners approved long ago.
  */
 class NotificationAccessStage(
     private val packageGateway: PackageGateway,
     private val notificationGateway: NotificationGateway,
+    private val reconnectsListeners: Boolean = false,
 ) : PermissionStage {
     override val stageId: StageId = StageId.NOTIFICATION_ACCESS
 
@@ -104,6 +108,7 @@ class NotificationAccessStage(
                     }
                 }
             }
+            if (reconnectsListeners && !dryRun && !context.shouldStop()) reconnectListeners(pass, listeners)
 
             if (receiveSensitiveOp != null) {
                 for (owner in enabledOwners) {
@@ -156,6 +161,20 @@ class NotificationAccessStage(
             notificationGateway.getEnabledNotificationListeners(pass.userId)
         } ?: return nothing
         return Listeners(installed.groupBy { it.packageName }, enabled)
+    }
+
+    /**
+     * Repeats the grant of one listener that is approved already. After every grant the platform connects all approved
+     * listeners of the user that are not connected yet, so one is enough. The app gains nothing it did not have, which
+     * is why only a failure is counted.
+     */
+    private fun reconnectListeners(pass: StageUserPass, listeners: Listeners) {
+        val approved = pass.packages.firstNotNullOfOrNull { app ->
+            listeners.byPackage[app.packageName]?.firstOrNull { component -> component in listeners.enabled }
+        } ?: return
+        pass.metrics.write("${approved.flatten()} (reconnect)") {
+            notificationGateway.setNotificationListenerAccessGranted(approved, pass.userId, true)
+        }
     }
 
     private fun requestsPolicyAccess(app: InstalledAppDescriptor): Boolean =

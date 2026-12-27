@@ -35,6 +35,7 @@ class StageRunOrderTest {
     fun aStageComesAfterThoseItBuildsOn() {
         val neededBefore = mapOf(
             StageId.HYPEROS_PERMISSIONS to listOf(StageId.RUNTIME_PERMISSIONS, StageId.APP_OPS),
+            StageId.NOTIFICATION_ACCESS to listOf(StageId.HYPEROS_AUTOSTART),
         )
 
         for ((stage, needed) in neededBefore) {

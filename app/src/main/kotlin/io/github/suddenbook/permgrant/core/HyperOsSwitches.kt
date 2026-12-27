@@ -52,6 +52,15 @@ object HyperOsSwitches {
     private const val LAST_SDK_SWITCHING_WIFI: Int = 28
     private const val LAST_SDK_SWITCHING_BLUETOOTH: Int = 32
 
+    /** Lets an app start on its own: at boot, for a broadcast, a job or a sync, or when another app calls it. */
+    val AUTO_START = HyperOsSwitch(name = "AUTO_START", opCode = 10008)
+
+    /** What the autostart switch on screen shows in newer versions. It blocks nothing. */
+    val AUTO_START_DISPLAY = HyperOsSwitch(name = "AUTO_START_SWITCH", opCode = 10053)
+
+    /** Lets the boot broadcast through even while autostart is off. Only international builds ask for it. */
+    val BOOT_COMPLETED = HyperOsSwitch(name = "BOOT_COMPLETED", opCode = 10007)
+
     /** Gives an app the list of installed apps instead of a list with nothing but itself. */
     val GET_INSTALLED_APPS = HyperOsSwitch(
         name = "GET_INSTALLED_APPS",

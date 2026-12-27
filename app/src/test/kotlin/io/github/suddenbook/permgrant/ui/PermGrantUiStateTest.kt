@@ -2,7 +2,10 @@ package io.github.suddenbook.permgrant.ui
 
 import io.github.suddenbook.permgrant.data.RootConnectionState
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
+import io.github.suddenbook.permgrant.model.HyperOsInfo
 import io.github.suddenbook.permgrant.model.PersistedAppSettings
+import io.github.suddenbook.permgrant.model.StageId
+import io.github.suddenbook.permgrant.model.StageToggleConfig
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +38,17 @@ class PermGrantUiStateTest {
     @Test
     fun runMayNotStartWhileAnotherOneIsActive() {
         assertFalse(ready.copy(isRunning = true).canExecute)
+    }
+
+    @Test
+    fun runMayNotStartWhenOnlyStagesAreOnThatTheDeviceDoesNotHave() {
+        val onlyAutostart = StageId.entries.fold(StageToggleConfig()) { config, stageId ->
+            config.withStage(stageId, stageId == StageId.HYPEROS_AUTOSTART)
+        }
+        val settings = PersistedAppSettings(stages = onlyAutostart)
+
+        assertFalse(ready.copy(settings = settings).canExecute)
+        assertTrue(connectedUiState(hyperOs = HyperOsInfo("HyperOS 3.0", false)).copy(settings = settings).canExecute)
     }
 
     @Test

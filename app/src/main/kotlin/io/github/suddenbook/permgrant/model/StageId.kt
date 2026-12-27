@@ -50,6 +50,12 @@ enum class StageId(
             "instead of blank data",
         isHyperOsOnly = true,
     ),
+    HYPEROS_AUTOSTART(
+        displayName = "Autostart",
+        summary = "Start at boot, for push messages and for jobs. Some China builds turn it off again for apps not " +
+            "opened in 30 days, or never",
+        isHyperOsOnly = true,
+    ),
     ;
 
     companion object {

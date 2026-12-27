@@ -1,8 +1,12 @@
 package io.github.suddenbook.permgrant.root.engine
 
+import android.Manifest
+import android.content.ComponentName
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
+import android.content.pm.ServiceInfo
 import android.os.IInterface
 import io.github.suddenbook.permgrant.core.HyperOsRuntimePermissions
 import io.github.suddenbook.permgrant.core.HyperOsSwitch
@@ -21,23 +25,30 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowServiceManager
 import java.lang.reflect.Proxy
 
-/** Wires the engine out of the real gateways the way the root process does. The services behind them know one app. */
+/**
+ * Wires the engine out of the real gateways the way the root process does. The services behind them know one app, whose
+ * notification listener was approved long ago.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class RootEngineGraphTest {
+    private val grantedListeners = ArrayList<Any?>()
+
     @Before
     fun addServices() {
         addService("package", "android.content.pm.IPackageManager") { method ->
             when (method) {
                 "getInstalledPackages" -> parceled(installedApp())
+                "queryIntentServices" -> parceled(listenerService())
                 "checkPermission" -> PackageManager.PERMISSION_DENIED
                 else -> null
             }
         }
-        addService("notification", "android.app.INotificationManager") { method ->
+        addService("notification", "android.app.INotificationManager") { method, args ->
             when (method) {
                 "areNotificationsEnabledForPackage" -> true
-                "getEnabledNotificationListeners" -> emptyList<Any>()
+                "getEnabledNotificationListeners" -> listOf(LISTENER)
+                "setNotificationListenerAccessGrantedForUser" -> null.also { grantedListeners.add(args.first()) }
                 else -> null
             }
         }
@@ -60,6 +71,15 @@ class RootEngineGraphTest {
     }
 
     @Test
+    fun hasApprovedListenersConnectedAgainOnHyperOsAlone() {
+        run(hyperOs = null, dryRun = false, stages = listOf(StageId.NOTIFICATION_ACCESS))
+        assertEquals(emptyList<Any?>(), grantedListeners)
+
+        run(CHINA_BUILD, dryRun = false, stages = listOf(StageId.NOTIFICATION_ACCESS))
+        assertEquals(listOf(LISTENER), grantedListeners)
+    }
+
+    @Test
     fun opensOpsAlongWithTheirPermissionsOnBuildsForChinaAlone() {
         val device = FakeDeviceGateways()
         val none = emptyMap<String, HyperOsSwitch>()
@@ -79,11 +99,19 @@ class RootEngineGraphTest {
     }
 
     private fun installedApp() = PackageInfo().apply {
-        packageName = "com.example.watch"
+        packageName = LISTENER.packageName
         applicationInfo = ApplicationInfo().apply {
-            packageName = "com.example.watch"
+            packageName = LISTENER.packageName
             uid = 10_300
             targetSdkVersion = 35
+        }
+    }
+
+    private fun listenerService() = ResolveInfo().apply {
+        serviceInfo = ServiceInfo().apply {
+            packageName = LISTENER.packageName
+            name = LISTENER.className
+            permission = Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE
         }
     }
 
@@ -91,13 +119,25 @@ class RootEngineGraphTest {
         .getConstructor(List::class.java)
         .newInstance(items.toList())
 
-    private fun addService(name: String, interfaceName: String, answer: (method: String) -> Any?) {
+    private fun addService(name: String, interfaceName: String, answer: (method: String) -> Any?) =
+        addService(name, interfaceName) { method, _ -> answer(method) }
+
+    private fun addService(name: String, interfaceName: String, answer: (method: String, args: Array<Any?>) -> Any?) {
         val type = Class.forName(interfaceName)
-        val service = Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, _ -> answer(method.name) }
-        ShadowServiceManager.addBinderService(name, type.asSubclass(IInterface::class.java), service as IInterface)
+        val service = Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
+            answer(method.name, args ?: emptyArray())
+        }
+        addService(name, interfaceName, service)
     }
+
+    private fun addService(name: String, interfaceName: String, service: Any) = ShadowServiceManager.addBinderService(
+        name,
+        Class.forName(interfaceName).asSubclass(IInterface::class.java),
+        service as IInterface,
+    )
 
     private companion object {
         val CHINA_BUILD = HyperOsInfo("HyperOS 3.0", isInternational = false)
+        val LISTENER = ComponentName("com.example.watch", "com.example.watch.Listener")
     }
 }

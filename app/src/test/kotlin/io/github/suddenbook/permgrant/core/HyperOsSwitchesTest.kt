@@ -7,7 +7,8 @@ import org.junit.Test
 
 /** Pins the decisions behind the catalog of HyperOS's own switches: what is in it, on what terms, and what is not. */
 class HyperOsSwitchesTest {
-    private val everySwitch = HyperOsSwitches.PERMISSIONS
+    private val everySwitch = HyperOsSwitches.PERMISSIONS +
+        listOf(HyperOsSwitches.AUTO_START, HyperOsSwitches.AUTO_START_DISPLAY, HyperOsSwitches.BOOT_COMPLETED)
 
     @Test
     fun accountsForEveryOpHyperOsHasAndListsNoneThatProtectsOrDoesNothing() {
@@ -23,9 +24,7 @@ class HyperOsSwitchesTest {
             (10009..10016) + (10038..10040) + setOf(10046, 10050, 10051, 10052)
         // System UI keeps the switch for permanent notifications itself and no more than glances at the op.
         val keptElsewhere = setOf(10026)
-        // Autostart decides when an app runs and not what it may do.
-        val autostart = setOf(10007, 10008, 10053)
-        val leftOut = protective.keys + enforcedByNobody + keptElsewhere + autostart
+        val leftOut = protective.keys + enforcedByNobody + keptElsewhere
         val listed = everySwitch.map { it.opCode }
 
         assertEquals(emptySet<Int>(), listed intersect leftOut)

@@ -68,6 +68,7 @@ class PersistedAppSettingsSerializerTest {
                 batteryWhitelist = true,
                 hyperOsPermissions = true,
                 includeSensitiveHyperOsSwitches = true,
+                hyperOsAutostart = true,
             ),
             decoded.stages,
         )

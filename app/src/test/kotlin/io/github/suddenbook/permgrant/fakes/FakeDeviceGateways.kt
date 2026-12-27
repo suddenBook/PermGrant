@@ -14,6 +14,7 @@ import io.github.suddenbook.permgrant.root.gateway.AppOpsPersistenceGateway
 import io.github.suddenbook.permgrant.root.gateway.DeviceIdleGateway
 import io.github.suddenbook.permgrant.root.gateway.EnhancedConfirmationGateway
 import io.github.suddenbook.permgrant.root.gateway.HibernationGateway
+import io.github.suddenbook.permgrant.root.gateway.HyperOsPlatformGateway
 import io.github.suddenbook.permgrant.root.gateway.MediaAccessGateway
 import io.github.suddenbook.permgrant.root.gateway.NetworkPolicyGateway
 import io.github.suddenbook.permgrant.root.gateway.NotificationGateway
@@ -40,6 +41,7 @@ class FakeDeviceGateways :
     NetworkPolicyGateway,
     DeviceIdleGateway,
     AppOpsPersistenceGateway,
+    HyperOsPlatformGateway,
     MediaAccessGateway {
 
     /** Every gateway call in order, rendered as "name(arguments)". */
@@ -150,6 +152,11 @@ class FakeDeviceGateways :
 
     /** Meta-data flags the manifest of a package declares as true. */
     val manifestFlags: MutableMap<String, Set<String>> = HashMap()
+
+    override var isInternational: Boolean = false
+
+    /** Preinstalled apps HyperOS holds back like any other. */
+    val restrictedSystemApps: MutableSet<String> = HashSet()
 
     /**
      * Makes every later call whose rendering starts with [callPrefix] throw what [error] builds; a null lets that
@@ -446,13 +453,17 @@ class FakeDeviceGateways :
         return flushReturnsSuccess
     }
 
+    override fun restrictsAutostart(packageName: String): Boolean = packageName in restrictedSystemApps
+
     override fun refreshHiddenFolders(packageName: String, userId: Int) {
         mutate("refreshHiddenFolders($packageName, $userId)")
     }
 
     /** Turns this device into one with HyperOS, whose permission manager has denied [apps] what it denies by default. */
     fun becomeHyperOs(vararg apps: InstalledAppDescriptor) {
-        HyperOsSwitches.PERMISSIONS.associateTo(vendorOps) { it.opCode to PermissionFlagConstants.MODE_ALLOWED }
+        val switches = HyperOsSwitches.PERMISSIONS +
+            listOf(HyperOsSwitches.AUTO_START, HyperOsSwitches.AUTO_START_DISPLAY, HyperOsSwitches.BOOT_COMPLETED)
+        switches.associateTo(vendorOps) { it.opCode to PermissionFlagConstants.MODE_ALLOWED }
         for (app in apps) {
             for (switch in SWITCHES_OFF_BY_DEFAULT) {
                 pkgOpModes[Triple(switch.opCode, app.uid, app.packageName)] = PermissionFlagConstants.MODE_IGNORED
@@ -529,7 +540,7 @@ class FakeDeviceGateways :
         private val SWITCHES_OFF_BY_DEFAULT = HyperOsSwitches.PERMISSIONS.filterNot { switch ->
             switch.name.endsWith("_REAL") || switch.hidesFolders ||
                 switch.name in listOf("START_OTHER_APPS", "POST_LOCAL_NOTIFICATION", "GET_OAID")
-        }
+        } + HyperOsSwitches.AUTO_START + HyperOsSwitches.AUTO_START_DISPLAY
 
         /** Builds a representative subset of Android 17 AppOps covering every safety tier and trap. */
         fun defaultRealisticAppOpsCatalog(): List<AppOpDescriptor> = listOf(
