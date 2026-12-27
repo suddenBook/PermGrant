@@ -11,7 +11,7 @@ val resolvedVersionCode = providers
 
 val resolvedVersionName = providers
     .gradleProperty("permgrant.versionName")
-    .getOrElse("1.0.0")
+    .getOrElse("1.1.0")
 
 val releaseStoreFile = providers.environmentVariable("SIGNING_STORE_FILE").orNull
 val releaseStorePassword = providers.environmentVariable("SIGNING_STORE_PASSWORD").orNull

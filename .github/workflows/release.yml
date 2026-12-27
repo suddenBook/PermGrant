@@ -9,7 +9,7 @@ on:
 permissions: {}
 
 env:
-  VERSION_PREFIX: "1.0"
+  VERSION_PREFIX: "1.1"
   # SHA-256 of the release signing certificate. It is public by nature: every published APK carries it.
   RELEASE_CERT_SHA256: e905e01c42c36942af5ccf25afb8a77a334258a67e7cce9434c1c2c36159e32f
 
