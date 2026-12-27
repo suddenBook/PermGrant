@@ -1,5 +1,6 @@
 package io.github.suddenbook.permgrant.root.engine
 
+import io.github.suddenbook.permgrant.core.HyperOsRuntimePermissions
 import io.github.suddenbook.permgrant.core.PermissionFlagConstants
 import io.github.suddenbook.permgrant.fakes.FakeDeviceGateways
 import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
@@ -295,6 +296,91 @@ class RuntimePermissionStageTest {
         )
     }
 
+    @Test
+    fun opensTheOpThatEnforcesAPermissionAlongWithItAsOneItem() {
+        val fake = deviceWithEnforcingOps()
+        val app = app(fake, APP_LIST_PERMISSION, "android.permission.CAMERA")
+        fake.pkgOpModes[Triple(APP_LIST_OP, app.uid, app.packageName)] = MODE_ASK
+
+        val audit = runHyperOsStage(fake, dryRun = true)
+        assertEquals(2, audit.actionableCount)
+        assertTrue(fake.mutatingCalls.isEmpty())
+
+        val grant = runHyperOsStage(fake, dryRun = false)
+        assertEquals(2, grant.actionableCount)
+        assertEquals(0, grant.failedCount)
+        assertTrue(Triple(0, app.packageName, APP_LIST_PERMISSION) in fake.grantedPermissions)
+        assertEquals(PermissionFlagConstants.MODE_ALLOWED, fake.checkOperation(APP_LIST_OP, app.uid, app.packageName))
+        assertEquals(2, runHyperOsStage(fake, dryRun = false).alreadyCleanCount)
+    }
+
+    @Test
+    fun findsAGrantedPermissionThatDoesNothingBecauseItsOpIsClosed() {
+        val fake = deviceWithEnforcingOps()
+        val app = app(fake, APP_LIST_PERMISSION)
+        fake.grantedPermissions.add(Triple(0, app.packageName, APP_LIST_PERMISSION))
+        fake.pkgOpModes[Triple(APP_LIST_OP, app.uid, app.packageName)] = PermissionFlagConstants.MODE_IGNORED
+        val expected = mapOf(RuntimePermissionStage.ENFORCED_BY_OP_KEY to 1)
+
+        assertEquals(expected, runHyperOsStage(fake, dryRun = true).breakdownByKey)
+        assertEquals(expected, runHyperOsStage(fake, dryRun = false).breakdownByKey)
+        assertEquals(
+            listOf("setMode($APP_LIST_OP, ${app.uid}, ${app.packageName}, 0)"),
+            fake.mutatingCalls,
+        )
+        assertEquals(1, runHyperOsStage(fake, dryRun = false).alreadyCleanCount)
+    }
+
+    @Test
+    fun doesNotGrantAPermissionWhoseOpStaysClosedOrCannotBeJudged() {
+        for (failingCall in listOf("setMode($APP_LIST_OP", "readManifestFlags(")) {
+            val fake = deviceWithEnforcingOps()
+            val app = app(fake, APP_LIST_PERMISSION)
+            fake.pkgOpModes[Triple(APP_LIST_OP, app.uid, app.packageName)] = PermissionFlagConstants.MODE_IGNORED
+            fake.failCalls(failingCall)
+
+            val metrics = runHyperOsStage(fake, dryRun = false)
+
+            assertEquals(failingCall, 1, metrics.failedCount)
+            assertEquals(failingCall, 0, metrics.actionableCount)
+            // With the permission in hand the app would stop asking and still see nobody but itself.
+            assertTrue(failingCall, fake.grantedPermissions.isEmpty())
+        }
+    }
+
+    @Test
+    fun grantsThePermissionAloneWhereTheOpIsDeclinedOrNotAskedFor() {
+        val declining = deviceWithEnforcingOps()
+        val app = app(declining, APP_LIST_PERMISSION)
+        declining.manifestFlags[app.packageName] = setOf("do_not_need_get_installed_apps")
+
+        val core = deviceWithEnforcingOps()
+        core.packagesByUser[0] = mutableListOf(app(core, APP_LIST_PERMISSION).copy(uid = 1001))
+
+        for (fake in listOf(declining, core)) {
+            val uid = fake.packagesByUser.getValue(0).single().uid
+            fake.pkgOpModes[Triple(APP_LIST_OP, uid, app.packageName)] = PermissionFlagConstants.MODE_IGNORED
+
+            assertEquals(1, runHyperOsStage(fake, dryRun = false).actionableCount)
+            assertTrue(Triple(0, app.packageName, APP_LIST_PERMISSION) in fake.grantedPermissions)
+            // HyperOS closes the op of a declining app again, so writing it would make every audit find it anew.
+            assertTrue(fake.setModeCalls.isEmpty())
+            assertEquals(1, runHyperOsStage(fake, dryRun = true).alreadyCleanCount)
+        }
+    }
+
+    /** A device on which a permission of HyperOS's own exists together with the op that enforces it. */
+    private fun deviceWithEnforcingOps() = FakeDeviceGateways().apply {
+        dangerousPermissions += APP_LIST_PERMISSION
+        vendorOps[APP_LIST_OP] = PermissionFlagConstants.MODE_ALLOWED
+    }
+
+    private fun runHyperOsStage(fake: FakeDeviceGateways, dryRun: Boolean): StageUserMetrics =
+        RuntimePermissionStage(fake, fake, HyperOsRuntimePermissions.ENFORCING_OPS)
+            .execute(fake.stageContext(RunConfiguration(dryRun = dryRun))) { _, _, _ -> }
+            .perUserMetrics
+            .single()
+
     private fun app(fake: FakeDeviceGateways, vararg permissions: String): InstalledAppDescriptor {
         val app = InstalledAppDescriptor(
             packageName = "com.example.full",
@@ -317,5 +403,10 @@ class RuntimePermissionStageTest {
     private companion object {
         /** PackageManager.FLAG_PERMISSION_USER_SET, a flag the stage has no reason to touch. */
         const val USER_SET_FLAG = 0x1
+
+        /** HyperOS's permission for the list of installed apps, the op that enforces it and its mode for asking. */
+        const val APP_LIST_PERMISSION = "com.android.permission.GET_INSTALLED_APPS"
+        const val APP_LIST_OP = 10022
+        const val MODE_ASK = 5
     }
 }

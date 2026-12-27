@@ -45,6 +45,35 @@ class PersistedAppSettingsSerializerTest {
     }
 
     @Test
+    fun settingsStoredBeforeTheHyperOsStagesExistedKeepTheirValuesAndGetTheDefaultsOfTheRest() = runTest {
+        val json = """
+            {"scope":{"includeThirdParty":true,"includeSystem":false,"allRunningUsers":true,
+            "excludedPackages":["com.example.bank"]},"stages":{"runtimePermissions":true,"appOps":true,
+            "includeUndeclaredAppOps":false,"includeHazardousAppOps":true,"notifications":false,
+            "notificationAccess":true,"backgroundData":true,"autoRevokeHibernation":true,
+            "restrictedSettings":true,"batteryWhitelist":true}}
+        """.trimIndent()
+
+        val decoded = PersistedAppSettingsSerializer.readFrom(json.byteInputStream())
+
+        assertEquals(
+            GrantScopeConfig(includeSystem = false, excludedPackages = setOf("com.example.bank")),
+            decoded.scope,
+        )
+        assertEquals(
+            StageToggleConfig(
+                includeUndeclaredAppOps = false,
+                includeHazardousAppOps = true,
+                notifications = false,
+                batteryWhitelist = true,
+                hyperOsPermissions = true,
+                includeSensitiveHyperOsSwitches = true,
+            ),
+            decoded.stages,
+        )
+    }
+
+    @Test
     fun undecodableInputIsReportedAsCorruption() = runTest {
         val corruptInputs = listOf("", "{", "not json at all", """{"scope":7}""", """{"stages":{"appOps":"maybe"}}""")
 

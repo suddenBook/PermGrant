@@ -1,6 +1,8 @@
 package io.github.suddenbook.permgrant.root.engine
 
+import io.github.suddenbook.permgrant.core.HyperOsSwitch
 import io.github.suddenbook.permgrant.core.PermissionFlagConstants
+import io.github.suddenbook.permgrant.core.UidClassifier
 import io.github.suddenbook.permgrant.core.computePermissionGrantOrder
 import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
 import io.github.suddenbook.permgrant.model.StageExecutionResult
@@ -14,10 +16,15 @@ import io.github.suddenbook.permgrant.root.gateway.PermissionGateway
  *
  * The platform ignores some grants without an error, so every grant and flag change is read back before it is
  * counted, and permissions fixed by the system or by device policy are left exactly as they are.
+ *
+ * @param enforcingOps for permissions that do nothing by themselves on the running build, the switch whose op decides
+ * instead. Core OS uids are let through without it. An app that declines the switch in its manifest gets the permission
+ * alone, because the platform closes the op again and the app has no use for either.
  */
 class RuntimePermissionStage(
     private val packageGateway: PackageGateway,
     private val permissionGateway: PermissionGateway,
+    private val enforcingOps: Map<String, HyperOsSwitch> = emptyMap(),
 ) : PermissionStage {
     override val stageId: StageId = StageId.RUNTIME_PERMISSIONS
 
@@ -28,7 +35,7 @@ class RuntimePermissionStage(
     ): StageExecutionResult = context.runStage(stageId, onProgress) { pass ->
         pass.forEachPackage { app ->
             for (permission in dangerousPermissionsOf(app, pass.metrics)) {
-                auditOrGrant(app, permission, pass.userId, context.config.dryRun, pass.metrics)
+                auditOrGrant(context, app, permission, pass.userId, pass.metrics)
             }
         }
     }
@@ -44,10 +51,10 @@ class RuntimePermissionStage(
             .sortedBy(::computePermissionGrantOrder)
 
     private fun auditOrGrant(
+        context: StageExecutionContext,
         app: InstalledAppDescriptor,
         permission: String,
         userId: Int,
-        dryRun: Boolean,
         metrics: StageMetricsBuilder,
     ) {
         val subject = "${app.packageName} | $permission"
@@ -59,17 +66,19 @@ class RuntimePermissionStage(
             return
         }
         val blockingFlags = flags and PermissionFlagConstants.CLEAR_BLOCKING_FLAGS
-        if (granted && blockingFlags == 0) {
+        val opensOp = openEnforcingOp(context, app, permission, metrics) ?: return
+        if (granted && blockingFlags == 0 && !opensOp) {
             metrics.clean()
             return
         }
-        if (dryRun) {
-            metrics.actionable()
+        val key = if (granted && blockingFlags == 0) ENFORCED_BY_OP_KEY else null
+        if (context.config.dryRun) {
+            metrics.actionable(key)
             if (blockingFlags != 0) metrics.flagsCleared()
             return
         }
 
-        var changed = false
+        var changed = opensOp
         var currentFlags = flags
         if (!granted) {
             if (!grantAndVerify(app, permission, userId, flags, metrics)) return
@@ -80,7 +89,33 @@ class RuntimePermissionStage(
             }
         }
         if (clearBlockingFlags(app, permission, userId, currentFlags, metrics)) changed = true
-        if (changed) metrics.actionable()
+        if (changed) metrics.actionable(key)
+    }
+
+    /**
+     * Opens the op that enforces a permission, if there is one, and tells whether it was closed. Null when it stays
+     * closed or cannot be judged. That is counted as the outcome of the permission, because granting it without the op
+     * would end the app's requests and still give it nothing.
+     */
+    private fun openEnforcingOp(
+        context: StageExecutionContext,
+        app: InstalledAppDescriptor,
+        permission: String,
+        metrics: StageMetricsBuilder,
+    ): Boolean? {
+        val switch = enforcingOps[permission]?.takeIf { UidClassifier.isAppUid(app.uid) } ?: return false
+        val subject = "${app.packageName} | $permission"
+        val declined = metrics.read(subject) {
+            packageGateway.readManifestFlags(app.packageName, setOfNotNull(switch.declinedBy), app.userId)
+        } ?: return null
+        if (declined.isNotEmpty()) return false
+
+        val outcome = context.appOps.ensureAllowed(switch.opCode, app)
+        if (!outcome.endsAllowed) {
+            metrics.fail("$subject -> the op that enforces it stays closed: ${outcome.errorMessage}")
+            return null
+        }
+        return outcome.status != AppOpModeEnforcer.Status.ALREADY_ALLOWED
     }
 
     /**
@@ -187,17 +222,21 @@ class RuntimePermissionStage(
     private fun readFlags(app: InstalledAppDescriptor, permission: String, userId: Int): Int =
         permissionGateway.getPermissionFlags(app.packageName, permission, userId)
 
-    private fun fixedKeyOf(flags: Int): String {
-        val pinnedByPolicy = (flags and PermissionFlagConstants.FLAG_PERMISSION_POLICY_FIXED) != 0
-        return if (pinnedByPolicy) POLICY_FIXED_KEY else SYSTEM_FIXED_KEY
-    }
-
     companion object {
         /** Breakdown key for ungranted permissions the system itself pinned. */
         const val SYSTEM_FIXED_KEY: String = "SYSTEM_FIXED"
 
         /** Breakdown key for ungranted permissions a device policy pinned. */
         const val POLICY_FIXED_KEY: String = "POLICY_FIXED"
+
+        /** Breakdown key for permissions that were granted while the op that enforces them was closed. */
+        const val ENFORCED_BY_OP_KEY: String = "ENFORCED_BY_OP"
+
+        /** Names the breakdown key for an ungranted permission by the flags that say who pinned it. */
+        internal fun fixedKeyOf(flags: Int): String {
+            val pinnedByPolicy = (flags and PermissionFlagConstants.FLAG_PERMISSION_POLICY_FIXED) != 0
+            return if (pinnedByPolicy) POLICY_FIXED_KEY else SYSTEM_FIXED_KEY
+        }
 
         private const val HEX_RADIX: Int = 16
 

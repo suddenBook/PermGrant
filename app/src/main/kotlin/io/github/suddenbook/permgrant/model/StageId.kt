@@ -44,6 +44,12 @@ enum class StageId(
         displayName = "Battery / Doze whitelist",
         summary = "Permanent DeviceIdle power-save allowlist and power-restriction exemption",
     ),
+    HYPEROS_PERMISSIONS(
+        displayName = "HyperOS permissions",
+        summary = "Opening windows from the background, lock screen, app list, shortcuts, hidden folders and real " +
+            "instead of blank data",
+        isHyperOsOnly = true,
+    ),
     ;
 
     companion object {

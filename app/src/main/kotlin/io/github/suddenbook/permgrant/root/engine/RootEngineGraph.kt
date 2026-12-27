@@ -40,8 +40,11 @@ class RootEngineGraph(
     private val deviceIdleGateway by lazy { BinderDeviceIdleGateway() }
     private val persistenceGateway by lazy { ShellAppOpsPersistenceGateway() }
 
-    /** Null on every device but one with HyperOS or MIUI. */
+    /** Null on every device but one with HyperOS or MIUI, and with it everything that is particular to them. */
     private val hyperOsInfo by lazy(detectHyperOs)
+    private val hyperOs by lazy {
+        hyperOsInfo?.let { HyperOsGraph(it.isInternational, packageGateway, permissionGateway, appOpsGateway) }
+    }
 
     private val engine by lazy {
         BatchPermissionEngine(
@@ -55,10 +58,10 @@ class RootEngineGraph(
         )
     }
 
-    /** Builds the stages every device has. */
+    /** Builds the stages every device has and those of HyperOS where it is there. */
     private fun createStages(): List<PermissionStage> {
         val androidStages = listOf(
-            RuntimePermissionStage(packageGateway, permissionGateway),
+            RuntimePermissionStage(packageGateway, permissionGateway, hyperOs?.enforcingOps.orEmpty()),
             AppOpsStage(packageGateway),
             NotificationStage(notificationGateway),
             NotificationAccessStage(packageGateway, notificationGateway),
@@ -67,7 +70,7 @@ class RootEngineGraph(
             RestrictedSettingsStage(enhancedConfirmationGateway),
             BatteryWhitelistStage(deviceIdleGateway),
         )
-        return StageRunOrder.arrange(androidStages, isHyperOs = hyperOsInfo != null)
+        return StageRunOrder.arrange(androidStages + hyperOs?.createStages().orEmpty(), isHyperOs = hyperOs != null)
     }
 
     /** Describes the process identity and the device facts the UI shows in its status banner. */
@@ -119,6 +122,10 @@ class RootEngineGraph(
         config: RunConfiguration,
         isCancelled: () -> Boolean,
         onProgress: (StageProgressUpdate) -> Unit,
-    ): BatchRunReport = engine.execute(config = config, isCancelled = isCancelled, onProgress = onProgress)
-        .copy(hyperOsBuild = hyperOsInfo?.let { "${it.description}, Android ${Build.VERSION.RELEASE}" })
+    ): BatchRunReport = try {
+        engine.execute(config = config, isCancelled = isCancelled, onProgress = onProgress)
+            .copy(hyperOsBuild = hyperOsInfo?.let { "${it.description}, Android ${Build.VERSION.RELEASE}" })
+    } finally {
+        hyperOs?.close()
+    }
 }

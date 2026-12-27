@@ -699,6 +699,7 @@ class BatchPermissionEngineTest {
             autoRevokeHibernation = true,
             restrictedSettings = true,
             batteryWhitelist = true,
+            hyperOsPermissions = true,
         )
     }
 }

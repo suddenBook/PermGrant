@@ -263,6 +263,20 @@ class PermGrantViewModelTest {
     }
 
     @Test
+    fun runIsNotStartedWhenAPendingChangeLeavesOnlyStagesTheDeviceDoesNotHave() = runTest(testDispatcher) {
+        val vm = newViewModel()
+        advanceUntilIdle()
+
+        settings.holdEmissions()
+        StageId.availableOn(isHyperOs = false).forEach { stageId -> vm.setStageEnabled(stageId, false) }
+        vm.startBatchRun(dryRun = false)
+        advanceUntilIdle()
+
+        assertTrue("the stages of HyperOS are on", settings.storedSettings.stages.hyperOsPermissions)
+        assertTrue(session.startedRuns.isEmpty())
+    }
+
+    @Test
     fun unreadableSettingsStopARunBeforeItStarts() = runTest(testDispatcher) {
         val vm = newViewModel()
         advanceUntilIdle()

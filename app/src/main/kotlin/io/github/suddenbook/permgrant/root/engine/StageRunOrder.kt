@@ -8,6 +8,8 @@ internal object StageRunOrder {
     val ALL: List<StageId> = listOf(
         StageId.RUNTIME_PERMISSIONS,
         StageId.APP_OPS,
+        // Lifts what still limits the grants of the two stages before it.
+        StageId.HYPEROS_PERMISSIONS,
         StageId.NOTIFICATIONS,
         StageId.NOTIFICATION_ACCESS,
         StageId.BACKGROUND_DATA,

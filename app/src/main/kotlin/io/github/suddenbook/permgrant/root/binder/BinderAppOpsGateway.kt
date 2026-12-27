@@ -1,6 +1,7 @@
 package io.github.suddenbook.permgrant.root.binder
 
 import android.annotation.SuppressLint
+import android.app.AppOpsManager
 import io.github.suddenbook.permgrant.model.AppOpDescriptor
 import io.github.suddenbook.permgrant.root.binder.common.BinderServiceLookup
 import io.github.suddenbook.permgrant.root.binder.common.ReflectionMethodResolver
@@ -77,6 +78,8 @@ class BinderAppOpsGateway(
     private val opEntryCode = CachedGetter("getOp")
     private val opEntryMode = CachedGetter("getMode")
 
+    private val vendorOpCodes: IntRange by lazy { readVendorOpCodes(AppOpsManager::class.java) }
+
     /** Reflects AppOpsManager's full op table dynamically so future Android versions require zero hardcoding. */
     @SuppressLint("SoonBlockedPrivateApi", "DiscouragedPrivateApi", "PrivateApi")
     override fun discoverAppOps(): List<AppOpDescriptor> {
@@ -103,6 +106,9 @@ class BinderAppOpsGateway(
             )
         }
     }
+
+    /** Compares with the range the framework of the running build states, which is empty everywhere but on HyperOS. */
+    override fun isVendorOp(opCode: Int): Boolean = opCode in vendorOpCodes
 
     /** Reads the effective AppOps mode for an operation, UID, and package. */
     override fun checkOperation(opCode: Int, uid: Int, packageName: String): Int =
@@ -191,6 +197,16 @@ class BinderAppOpsGateway(
         }
     }
 }
+
+/**
+ * Reads which op numbers HyperOS added to the framework of the running build. The framework names two bounds, which lie
+ * just outside the range. Without them no number counts as an op: some versions let any number pass until it reaches
+ * the AppOps service, and a few numbers beyond the range bring down the call there.
+ */
+internal fun readVendorOpCodes(appOpsManagerClass: Class<*>): IntRange = runCatching {
+    fun bound(fieldName: String) = appOpsManagerClass.getField(fieldName).getInt(null)
+    bound("MIUI_OP_START") + 1 until bound("MIUI_OP_END")
+}.getOrDefault(IntRange.EMPTY)
 
 /** MODE_IGNORED: an op whose table entry is unreadable is not taken to be allowed by default. */
 private const val UNREADABLE_DEFAULT_MODE: Int = 1

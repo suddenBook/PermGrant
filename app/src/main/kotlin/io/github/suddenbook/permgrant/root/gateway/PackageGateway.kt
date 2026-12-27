@@ -15,4 +15,7 @@ interface PackageGateway {
 
     /** Discovers installed NotificationListenerService components available for a user profile. */
     fun queryNotificationListenerServices(userId: Int): List<ServiceComponentDescriptor>
+
+    /** Picks from the given names those a package's manifest declares as meta-data with the value true. */
+    fun readManifestFlags(packageName: String, flagNames: Set<String>, userId: Int): Set<String>
 }

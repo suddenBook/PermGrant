@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import io.github.suddenbook.permgrant.model.InstalledAppDescriptor
 import io.github.suddenbook.permgrant.model.ServiceComponentDescriptor
@@ -62,6 +63,14 @@ class BinderPackageGateway(
         Intent::class.java,
         String::class.java,
         Int::class.javaPrimitiveType!!,
+        Int::class.javaPrimitiveType!!,
+    )
+
+    private val getApplicationInfoMethod = ReflectionMethodResolver.findMethodOrNull(
+        packageManagerService.javaClass,
+        "getApplicationInfo",
+        String::class.java,
+        Long::class.javaPrimitiveType!!,
         Int::class.javaPrimitiveType!!,
     )
 
@@ -152,6 +161,24 @@ class BinderPackageGateway(
             components.add(ServiceComponentDescriptor(packageName = packageName, className = className))
         }
         return components.toList()
+    }
+
+    override fun readManifestFlags(packageName: String, flagNames: Set<String>, userId: Int): Set<String> {
+        val metaData = applicationMetaData(packageName, userId) ?: return emptySet()
+        return flagNames.filterTo(HashSet()) { name -> metaData.getBoolean(name) }
+    }
+
+    /** Reads the application meta-data of a package; a package that is not installed has none. */
+    private fun applicationMetaData(packageName: String, userId: Int): Bundle? {
+        val method = getApplicationInfoMethod ?: error("IPackageManager.getApplicationInfo not found")
+        val info = ReflectionMethodResolver.invokeUnwrapped(
+            method,
+            packageManagerService,
+            packageName,
+            PackageManager.GET_META_DATA.toLong(),
+            userId,
+        ) as ApplicationInfo?
+        return info?.metaData
     }
 
     /** Reads the shared user a package declares; the SDK offers no other public way to learn it. */

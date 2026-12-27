@@ -22,6 +22,7 @@ class PermGrantActions(
     val onRequestHazardousAppOps: (enabled: Boolean) -> Unit,
     val onConfirmHazardousOps: () -> Unit,
     val onDismissHazardousOps: () -> Unit,
+    val onToggleSensitiveHyperOsSwitches: (enabled: Boolean) -> Unit,
     val onFilterChange: (mode: ExclusionsFilterMode) -> Unit,
     val onToggleExclusion: (packageName: String) -> Unit,
     val onClearAllExclusions: () -> Unit,

@@ -1,12 +1,15 @@
 package io.github.suddenbook.permgrant.root.binder
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Verifies the batch reads of stored AppOps modes: what IAppOpsService returns is flattened to op code and mode,
- * and a read the platform cannot serve is reported as unavailable instead of as "nothing stored".
+ * and a read the platform cannot serve is reported as unavailable instead of as "nothing stored". Also verifies which
+ * numbers pass for ops of HyperOS.
  */
 class BinderAppOpsGatewayTest {
     @Suppress("unused")
@@ -45,6 +48,28 @@ class BinderAppOpsGatewayTest {
             if (failing) throw SecurityException("not for this caller")
             return packageOps
         }
+    }
+
+    /** The bounds as the framework of HyperOS 2 on Android 15 states them. */
+    @Suppress("unused")
+    private class AppOpsManagerOfHyperOs2 {
+        companion object {
+            @JvmField
+            val MIUI_OP_START: Int = 10_000
+
+            @JvmField
+            val MIUI_OP_END: Int = 10_053
+        }
+    }
+
+    @Test
+    fun takesOnlyNumbersBetweenTheBoundsOfTheRunningBuildForOpsOfHyperOs() {
+        val opCodes = readVendorOpCodes(AppOpsManagerOfHyperOs2::class.java)
+
+        assertEquals(listOf(10_001, 10_052), listOf(opCodes.first, opCodes.last))
+        // Without the bounds there is no telling, and asking the service for an op it does not have is an error.
+        assertTrue(readVendorOpCodes(SyntheticOpEntry::class.java).isEmpty())
+        assertFalse(BinderAppOpsGateway(SyntheticAppOpsService()).isVendorOp(10_008))
     }
 
     @Test

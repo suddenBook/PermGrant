@@ -11,6 +11,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import io.github.suddenbook.permgrant.data.RootConnectionState
 import io.github.suddenbook.permgrant.model.BatchRunReport
 import io.github.suddenbook.permgrant.model.GrantScopeConfig
+import io.github.suddenbook.permgrant.model.HyperOsInfo
 import io.github.suddenbook.permgrant.model.PersistedAppSettings
 import io.github.suddenbook.permgrant.model.RootEnvironmentInfo
 import io.github.suddenbook.permgrant.model.StageExecutionResult
@@ -45,6 +46,23 @@ import io.github.suddenbook.permgrant.ui.theme.PermGrantTheme
 @Preview(name = "Tablet", device = Devices.TABLET, showBackground = true)
 private annotation class WindowPreviews
 
+/** A phone and a tablet in light and dark, tall enough to show the Control tab of a HyperOS device from end to end. */
+@Preview(name = "Phone", device = "spec:width=411dp,height=2700dp", showBackground = true)
+@Preview(
+    name = "PhoneDark",
+    device = "spec:width=411dp,height=2700dp",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL,
+)
+@Preview(name = "Tablet", device = "spec:width=1280dp,height=2000dp,dpi=240", showBackground = true)
+@Preview(
+    name = "TabletDark",
+    device = "spec:width=1280dp,height=2000dp,dpi=240",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL,
+)
+private annotation class HyperOsPreviews
+
 /** The whole app frame around the Control tab; shows the navigation bar turn into a rail on wider windows. */
 @WindowPreviews
 @Composable
@@ -52,6 +70,20 @@ private fun PermGrantScaffoldPreview() {
     PermGrantTheme(dynamicColor = false) {
         PermGrantScaffold(
             uiState = previewUiState(),
+            runProgress = { null },
+            exclusionQuery = rememberTextFieldState(),
+            actions = previewActions(),
+        )
+    }
+}
+
+/** The app frame around the Control tab of a HyperOS device, with the stages only such a device has. */
+@HyperOsPreviews
+@Composable
+private fun HyperOsScaffoldPreview() {
+    PermGrantTheme(dynamicColor = false) {
+        PermGrantScaffold(
+            uiState = previewHyperOsUiState(),
             runProgress = { null },
             exclusionQuery = rememberTextFieldState(),
             actions = previewActions(),
@@ -79,6 +111,7 @@ private fun ControlScreenPreview() {
             onRequestHazardousAppOps = {},
             onConfirmHazardousOps = {},
             onDismissHazardousOps = {},
+            onToggleSensitiveHyperOsSwitches = {},
         )
     }
 }
@@ -131,6 +164,7 @@ private fun previewActions() = PermGrantActions(
     onRequestHazardousAppOps = {},
     onConfirmHazardousOps = {},
     onDismissHazardousOps = {},
+    onToggleSensitiveHyperOsSwitches = {},
     onFilterChange = {},
     onToggleExclusion = {},
     onClearAllExclusions = {},
@@ -176,6 +210,26 @@ private fun previewUiState(): PermGrantUiState = PermGrantUiState(
         ExclusionAppItem("com.android.systemui", "System UI", true, listOf(0), false),
     ),
 )
+
+private fun previewHyperOsUiState(): PermGrantUiState = previewUiState().let { state ->
+    state.copy(
+        rootState = RootConnectionState.Connected(
+            RootEnvironmentInfo(
+                isRootAvailable = true,
+                uid = 0,
+                rootBackendName = "KernelSU 3.4.2",
+                sdkInt = 36,
+                androidRelease = "16",
+                activeUserIds = listOf(0, 999),
+                ecmSupported = true,
+                hyperOs = HyperOsInfo(versionName = "HyperOS 3.0", isInternational = false),
+            ),
+        ),
+        pendingByStage = state.pendingByStage + mapOf(
+            StageId.HYPEROS_PERMISSIONS to 640,
+        ),
+    )
+}
 
 private fun previewReport(): BatchRunReport = BatchRunReport(
     timestampEpochMs = 1_700_000_000_000L,

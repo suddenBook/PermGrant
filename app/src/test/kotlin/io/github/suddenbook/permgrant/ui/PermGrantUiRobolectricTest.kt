@@ -39,6 +39,7 @@ import io.github.suddenbook.permgrant.model.HyperOsInfo
 import io.github.suddenbook.permgrant.model.PersistedAppSettings
 import io.github.suddenbook.permgrant.model.StageId
 import io.github.suddenbook.permgrant.model.StageProgressUpdate
+import io.github.suddenbook.permgrant.model.StageToggleConfig
 import io.github.suddenbook.permgrant.ui.control.ControlScreen
 import io.github.suddenbook.permgrant.ui.control.HazardousOpsDialog
 import io.github.suddenbook.permgrant.ui.exclusions.ExclusionsScreen
@@ -245,6 +246,46 @@ class PermGrantUiRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = TALL_WINDOW)
+    fun controlScreenHasTheHyperOsSectionOnlyOnHyperOs() {
+        var state by mutableStateOf(connectedUiState())
+        composeRule.setContent {
+            PermGrantTheme(dynamicColor = false) {
+                ControlScreenUnderTest(state)
+            }
+        }
+        composeRule.onNodeWithText("Stages").assertIsDisplayed()
+        composeRule.onNodeWithText("HyperOS", substring = true).assertDoesNotExist()
+        for (stageId in StageId.entries) {
+            val row = composeRule.onNodeWithText(stageId.displayName)
+            if (stageId.isHyperOsOnly) row.assertDoesNotExist() else row.assertIsDisplayed()
+        }
+
+        composeRule.runOnIdle { state = connectedUiState(hyperOs = HYPEROS) }
+
+        composeRule.onNodeWithText("HyperOS and MIUI (experimental)").assert(isHeading()).assertIsDisplayed()
+        composeRule.onNodeWithText("not yet tried on a device", substring = true).assertIsDisplayed()
+        for (stageId in StageId.entries) composeRule.onNodeWithText(stageId.displayName).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = TALL_WINDOW)
+    fun hyperOsStagesShowTheirSwitchesOnlyWhileTheyAreOn() {
+        var stages by mutableStateOf(StageToggleConfig())
+        composeRule.setContent {
+            PermGrantTheme(dynamicColor = false) {
+                ControlScreenUnderTest(
+                    connectedUiState(hyperOs = HYPEROS).copy(settings = PersistedAppSettings(stages = stages)),
+                )
+            }
+        }
+        composeRule.onNodeWithText(SENSITIVE_SWITCHES).assertIsOn()
+
+        composeRule.runOnIdle { stages = StageToggleConfig(hyperOsPermissions = false) }
+        composeRule.onNodeWithText(SENSITIVE_SWITCHES).assertDoesNotExist()
+    }
+
+    @Test
     fun rootBannerNamesTheHyperOsVersionAndTheKindOfBuild() {
         var hyperOs by mutableStateOf(HYPEROS)
         composeRule.setContent {
@@ -410,6 +451,7 @@ class PermGrantUiRobolectricTest {
             onRequestHazardousAppOps = {},
             onConfirmHazardousOps = {},
             onDismissHazardousOps = {},
+            onToggleSensitiveHyperOsSwitches = {},
         )
     }
 
@@ -490,6 +532,9 @@ class PermGrantUiRobolectricTest {
         const val ROOT_BANNER = "KernelSU 3.4.2 · uid 0"
         const val WIDE_WINDOW = "w1280dp-h800dp"
 
+        /** Shows the whole Control list at once, which would otherwise leave out the rows that are scrolled away. */
+        const val TALL_WINDOW = "w411dp-h3000dp"
+        const val SENSITIVE_SWITCHES = "Include sensitive switches"
         val HYPEROS = HyperOsInfo(versionName = "HyperOS 3.0", isInternational = false)
 
         /** Insets at the sides of the window, as a cutout or a side navigation bar gives in landscape. */

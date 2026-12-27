@@ -15,6 +15,8 @@ data class StageToggleConfig(
     val autoRevokeHibernation: Boolean = true,
     val restrictedSettings: Boolean = true,
     val batteryWhitelist: Boolean = false,
+    val hyperOsPermissions: Boolean = true,
+    val includeSensitiveHyperOsSwitches: Boolean = true,
 ) {
     /** Checks whether the given stage is enabled in this toggle configuration. */
     fun isStageEnabled(stageId: StageId): Boolean = when (stageId) {
@@ -26,6 +28,7 @@ data class StageToggleConfig(
         StageId.AUTO_REVOKE_HIBERNATION -> autoRevokeHibernation
         StageId.RESTRICTED_SETTINGS -> restrictedSettings
         StageId.BATTERY_WHITELIST -> batteryWhitelist
+        StageId.HYPEROS_PERMISSIONS -> hyperOsPermissions
     }
 
     /** Returns a copy with the given stage switched on or off. */
@@ -38,5 +41,6 @@ data class StageToggleConfig(
         StageId.AUTO_REVOKE_HIBERNATION -> copy(autoRevokeHibernation = enabled)
         StageId.RESTRICTED_SETTINGS -> copy(restrictedSettings = enabled)
         StageId.BATTERY_WHITELIST -> copy(batteryWhitelist = enabled)
+        StageId.HYPEROS_PERMISSIONS -> copy(hyperOsPermissions = enabled)
     }
 }

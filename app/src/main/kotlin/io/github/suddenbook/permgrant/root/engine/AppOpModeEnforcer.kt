@@ -7,7 +7,8 @@ import io.github.suddenbook.permgrant.root.gateway.AppOpsGateway
 /**
  * One run's access to AppOps modes. It audits or enforces MODE_ALLOWED and writes nothing but ALLOWED on the way
  * there, because an intermediate DEFAULT, IGNORED or ERRORED can get the app killed or its permissions flagged as
- * revoked. Ops whose mode follows a runtime permission are never written at all, and nothing is written in an audit.
+ * revoked. Ops whose mode follows a runtime permission are never written, except by [ensureAllowedUnderGrant], and
+ * nothing is written in an audit.
  */
 class AppOpModeEnforcer(
     private val appOpsGateway: AppOpsGateway,
@@ -21,7 +22,11 @@ class AppOpModeEnforcer(
         val uidConflictFixed: Boolean = false,
         val lastMode: Int? = null,
         val errorMessage: String? = null,
-    )
+    ) {
+        /** True when the op is allowed now, or would be after a grant run. */
+        val endsAllowed: Boolean
+            get() = status == Status.ALREADY_ALLOWED || status == Status.WOULD_GRANT || status == Status.GRANTED
+    }
 
     /** Result state of an [Outcome]. */
     enum class Status {
@@ -33,14 +38,13 @@ class AppOpModeEnforcer(
     }
 
     /** Ensures an op evaluates to MODE_ALLOWED for an app, or reports why it is left as it is. */
-    fun ensureAllowed(opCode: Int, app: InstalledAppDescriptor): Outcome {
-        val current = gatewayCall { currentMode(opCode, app) }.getOrElse { error ->
-            return Outcome(Status.FAILED, errorMessage = "mode could not be read: ${describeError(error)}")
-        }
-        if (current == PermissionFlagConstants.MODE_ALLOWED) return Outcome(Status.ALREADY_ALLOWED, lastMode = current)
-        if (followsPermission(opCode)) return Outcome(Status.FOLLOWS_PERMISSION, lastMode = current)
-        return grant(opCode, app, current) { mode -> mode == PermissionFlagConstants.MODE_ALLOWED }
-    }
+    fun ensureAllowed(opCode: Int, app: InstalledAppDescriptor): Outcome = allow(opCode, app, followsPermission)
+
+    /**
+     * Ensures MODE_ALLOWED for an op whose runtime permission the app already holds. Android derives the mode from
+     * the permission, so there is nothing to write; a platform that stores a limit of its own on top needs this.
+     */
+    fun ensureAllowedUnderGrant(opCode: Int, app: InstalledAppDescriptor): Outcome = allow(opCode, app) { false }
 
     /**
      * Brings back an op that a stale mode blocks although the op is allowed by default. Foreground-only access
@@ -65,6 +69,19 @@ class AppOpModeEnforcer(
         check(!followsPermission(opCode)) { "op $opCode follows a runtime permission and must not be written" }
         modeReader.onModeWritten(app.uid)
         appOpsGateway.setMode(opCode, app.uid, app.packageName, PermissionFlagConstants.MODE_IGNORED)
+    }
+
+    private inline fun allow(
+        opCode: Int,
+        app: InstalledAppDescriptor,
+        isLeftToPermission: (opCode: Int) -> Boolean,
+    ): Outcome {
+        val current = gatewayCall { currentMode(opCode, app) }.getOrElse { error ->
+            return Outcome(Status.FAILED, errorMessage = "mode could not be read: ${describeError(error)}")
+        }
+        if (current == PermissionFlagConstants.MODE_ALLOWED) return Outcome(Status.ALREADY_ALLOWED, lastMode = current)
+        if (isLeftToPermission(opCode)) return Outcome(Status.FOLLOWS_PERMISSION, lastMode = current)
+        return grant(opCode, app, current) { mode -> mode == PermissionFlagConstants.MODE_ALLOWED }
     }
 
     private inline fun grant(

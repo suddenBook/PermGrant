@@ -159,6 +159,7 @@ private fun TabContent(
             onRequestHazardousAppOps = actions.onRequestHazardousAppOps,
             onConfirmHazardousOps = actions.onConfirmHazardousOps,
             onDismissHazardousOps = actions.onDismissHazardousOps,
+            onToggleSensitiveHyperOsSwitches = actions.onToggleSensitiveHyperOsSwitches,
             modifier = modifier,
         )
 

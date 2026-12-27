@@ -4,6 +4,9 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.IInterface
+import io.github.suddenbook.permgrant.core.HyperOsRuntimePermissions
+import io.github.suddenbook.permgrant.core.HyperOsSwitch
+import io.github.suddenbook.permgrant.fakes.FakeDeviceGateways
 import io.github.suddenbook.permgrant.model.BatchRunReport
 import io.github.suddenbook.permgrant.model.HyperOsInfo
 import io.github.suddenbook.permgrant.model.RunConfiguration
@@ -54,6 +57,19 @@ class RootEngineGraphTest {
             )
             assertEquals(hyperOs?.let { "${it.description}, Android 15" }, report.hyperOsBuild)
         }
+    }
+
+    @Test
+    fun opensOpsAlongWithTheirPermissionsOnBuildsForChinaAlone() {
+        val device = FakeDeviceGateways()
+        val none = emptyMap<String, HyperOsSwitch>()
+        fun enforcingOps(isInternational: Boolean) =
+            HyperOsGraph(isInternational, device, device, device).enforcingOps
+
+        assertEquals("a build without the ops", none, enforcingOps(isInternational = false))
+        device.becomeHyperOs()
+        assertEquals(HyperOsRuntimePermissions.ENFORCING_OPS, enforcingOps(isInternational = false))
+        assertEquals(none, enforcingOps(isInternational = true))
     }
 
     private fun run(hyperOs: HyperOsInfo?, dryRun: Boolean, stages: List<StageId>): BatchRunReport {

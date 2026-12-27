@@ -4,6 +4,7 @@ import io.github.suddenbook.permgrant.model.StageExecutionResult
 import io.github.suddenbook.permgrant.model.StageId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Verifies the list that says in which order the stages run, and that no stage gets lost on the way to a device. */
@@ -31,6 +32,18 @@ class StageRunOrderTest {
     }
 
     @Test
+    fun aStageComesAfterThoseItBuildsOn() {
+        val neededBefore = mapOf(
+            StageId.HYPEROS_PERMISSIONS to listOf(StageId.RUNTIME_PERMISSIONS, StageId.APP_OPS),
+        )
+
+        for ((stage, needed) in neededBefore) {
+            val before = StageRunOrder.ALL.takeWhile { it != stage }
+            assertTrue("$stage runs after $before", before.containsAll(needed))
+        }
+    }
+
+    @Test
     fun arrangesTheStagesOfADeviceAndRefusesAnIncompleteSet() {
         for (isHyperOs in listOf(false, true)) {
             val available = StageId.availableOn(isHyperOs).map(::stage)
@@ -45,6 +58,8 @@ class StageRunOrderTest {
                 assertThrows(IllegalStateException::class.java) { StageRunOrder.arrange(unfit, isHyperOs) }
             }
         }
+        val everything = StageId.entries.map(::stage)
+        assertThrows(IllegalStateException::class.java) { StageRunOrder.arrange(everything, isHyperOs = false) }
     }
 
     private fun stage(id: StageId) = object : PermissionStage {

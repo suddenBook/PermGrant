@@ -1,5 +1,6 @@
 package io.github.suddenbook.permgrant.fakes
 
+import io.github.suddenbook.permgrant.core.HyperOsSwitches
 import io.github.suddenbook.permgrant.core.PermissionFlagConstants
 import io.github.suddenbook.permgrant.core.resolvePermissionDerivedOps
 import io.github.suddenbook.permgrant.model.AppOpDescriptor
@@ -13,6 +14,7 @@ import io.github.suddenbook.permgrant.root.gateway.AppOpsPersistenceGateway
 import io.github.suddenbook.permgrant.root.gateway.DeviceIdleGateway
 import io.github.suddenbook.permgrant.root.gateway.EnhancedConfirmationGateway
 import io.github.suddenbook.permgrant.root.gateway.HibernationGateway
+import io.github.suddenbook.permgrant.root.gateway.MediaAccessGateway
 import io.github.suddenbook.permgrant.root.gateway.NetworkPolicyGateway
 import io.github.suddenbook.permgrant.root.gateway.NotificationGateway
 import io.github.suddenbook.permgrant.root.gateway.NotificationPolicyAccess
@@ -37,7 +39,8 @@ class FakeDeviceGateways :
     EnhancedConfirmationGateway,
     NetworkPolicyGateway,
     DeviceIdleGateway,
-    AppOpsPersistenceGateway {
+    AppOpsPersistenceGateway,
+    MediaAccessGateway {
 
     /** Every gateway call in order, rendered as "name(arguments)". */
     val calls: MutableList<String> = ArrayList()
@@ -88,6 +91,9 @@ class FakeDeviceGateways :
     /** Uids for which a user restriction or a suspension forces every op to MODE_IGNORED. */
     val restrictedUids: MutableSet<Int> = HashSet()
 
+    /** The op and uid of every op that a restriction of the whole user closes, whatever mode is stored for it. */
+    val restrictedOps: MutableSet<Pair<Int, Int>> = HashSet()
+
     /** False models a platform whose batch reads of modes are unavailable. */
     var batchModeReadsSupported: Boolean = true
 
@@ -136,6 +142,15 @@ class FakeDeviceGateways :
     var flushCallCount: Int = 0
     var flushReturnsSuccess: Boolean = true
 
+    /** Ops a vendor build adds outside the enumerated range, each with its default mode. */
+    val vendorOps: MutableMap<Int, Int> = HashMap()
+
+    /** Ops that keep a limit of their own while the permission they follow is granted. */
+    val separatelyLimitedOps: MutableSet<Int> = HashSet()
+
+    /** Meta-data flags the manifest of a package declares as true. */
+    val manifestFlags: MutableMap<String, Set<String>> = HashMap()
+
     /**
      * Makes every later call whose rendering starts with [callPrefix] throw what [error] builds; a null lets that
      * one call through, which is how a test fails only some of the matching calls.
@@ -181,6 +196,11 @@ class FakeDeviceGateways :
     override fun queryNotificationListenerServices(userId: Int): List<ServiceComponentDescriptor> {
         observe("queryNotificationListenerServices($userId)")
         return listenerServicesByUser[userId].orEmpty()
+    }
+
+    override fun readManifestFlags(packageName: String, flagNames: Set<String>, userId: Int): Set<String> {
+        observe("readManifestFlags($packageName, $userId)")
+        return manifestFlags[packageName].orEmpty() intersect flagNames
     }
 
     override fun isDangerousPermission(permissionName: String): Boolean {
@@ -254,6 +274,8 @@ class FakeDeviceGateways :
         return appOpsCatalog
     }
 
+    override fun isVendorOp(opCode: Int): Boolean = opCode in vendorOps
+
     override fun checkOperation(opCode: Int, uid: Int, packageName: String): Int {
         observe("checkOperation($opCode, $uid, $packageName)")
         val raw = evaluateRawMode(opCode, uid, packageName)
@@ -270,7 +292,7 @@ class FakeDeviceGateways :
         mutate("setMode($opCode, $uid, $packageName, $mode)")
         val switchOp = switchOpOf(opCode)
         setModeCalls.add(Triple(switchOp, packageName, mode))
-        if (permissionFollowedBy(switchOp) != null) return
+        if (permissionFollowedBy(switchOp) != null && switchOp !in separatelyLimitedOps) return
         pkgOpModes[Triple(switchOp, uid, packageName)] = mode
         if (switchOp == AUTO_REVOKE_OP && mode == PermissionFlagConstants.MODE_IGNORED && isAppUid(uid)) {
             // The platform treats this op as inverted: MODE_IGNORED is what exempts an app from auto-revoke.
@@ -424,6 +446,20 @@ class FakeDeviceGateways :
         return flushReturnsSuccess
     }
 
+    override fun refreshHiddenFolders(packageName: String, userId: Int) {
+        mutate("refreshHiddenFolders($packageName, $userId)")
+    }
+
+    /** Turns this device into one with HyperOS, whose permission manager has denied [apps] what it denies by default. */
+    fun becomeHyperOs(vararg apps: InstalledAppDescriptor) {
+        HyperOsSwitches.PERMISSIONS.associateTo(vendorOps) { it.opCode to PermissionFlagConstants.MODE_ALLOWED }
+        for (app in apps) {
+            for (switch in SWITCHES_OFF_BY_DEFAULT) {
+                pkgOpModes[Triple(switch.opCode, app.uid, app.packageName)] = PermissionFlagConstants.MODE_IGNORED
+            }
+        }
+    }
+
     private fun observe(call: String) {
         calls.add(call)
         for ((prefix, error) in faults) {
@@ -442,8 +478,9 @@ class FakeDeviceGateways :
     private fun switchOpOf(opCode: Int): Int =
         appOpsCatalog.firstOrNull { it.opCode == opCode }?.switchOp?.takeIf { it >= 0 } ?: opCode
 
-    private fun defaultModeOf(switchOp: Int): Int =
-        appOpsCatalog.firstOrNull { it.opCode == switchOp }?.defaultMode ?: PermissionFlagConstants.MODE_DEFAULT
+    private fun defaultModeOf(switchOp: Int): Int = vendorOps[switchOp]
+        ?: appOpsCatalog.firstOrNull { it.opCode == switchOp }?.defaultMode
+        ?: PermissionFlagConstants.MODE_DEFAULT
 
     /** Names the runtime permission a switch op mirrors, when the platform derives its mode from one. */
     private fun permissionFollowedBy(switchOp: Int): String? =
@@ -473,6 +510,7 @@ class FakeDeviceGateways :
     private fun evaluateRawMode(opCode: Int, uid: Int, packageName: String): Int {
         if (uid in restrictedUids) return PermissionFlagConstants.MODE_IGNORED
         val switchOp = switchOpOf(opCode)
+        if (Pair(switchOp, uid) in restrictedOps) return PermissionFlagConstants.MODE_IGNORED
         val defaultMode = defaultModeOf(switchOp)
         val uidMode = uidLevelMode(switchOp, uid)
         if (uidMode != null && uidMode != defaultMode) return uidMode
@@ -486,6 +524,12 @@ class FakeDeviceGateways :
         private const val FIRST_APP_ID = 10_000
         private const val LAST_APP_ID = 19_999
         private const val AUTO_REVOKE_OP = 97
+
+        /** What HyperOS denies every new app on builds for China. */
+        private val SWITCHES_OFF_BY_DEFAULT = HyperOsSwitches.PERMISSIONS.filterNot { switch ->
+            switch.name.endsWith("_REAL") || switch.hidesFolders ||
+                switch.name in listOf("START_OTHER_APPS", "POST_LOCAL_NOTIFICATION", "GET_OAID")
+        }
 
         /** Builds a representative subset of Android 17 AppOps covering every safety tier and trap. */
         fun defaultRealisticAppOpsCatalog(): List<AppOpDescriptor> = listOf(

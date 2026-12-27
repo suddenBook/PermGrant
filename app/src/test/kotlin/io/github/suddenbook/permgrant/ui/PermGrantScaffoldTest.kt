@@ -76,6 +76,7 @@ class PermGrantScaffoldTest {
         onRequestHazardousAppOps = {},
         onConfirmHazardousOps = {},
         onDismissHazardousOps = {},
+        onToggleSensitiveHyperOsSwitches = {},
         onFilterChange = {},
         onToggleExclusion = {},
         onClearAllExclusions = {},

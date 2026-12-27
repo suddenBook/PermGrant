@@ -43,6 +43,7 @@ fun ControlScreen(
     onRequestHazardousAppOps: (Boolean) -> Unit,
     onConfirmHazardousOps: () -> Unit,
     onDismissHazardousOps: () -> Unit,
+    onToggleSensitiveHyperOsSwitches: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val controlsEditable = !uiState.isRunning
@@ -103,6 +104,7 @@ fun ControlScreen(
                 onToggleStage = onToggleStage,
                 onToggleUndeclaredAppOps = onToggleUndeclaredAppOps,
                 onRequestHazardousAppOps = onRequestHazardousAppOps,
+                onToggleSensitiveHyperOsSwitches = onToggleSensitiveHyperOsSwitches,
             )
         }
         stageGroup(title = "Stages", stageIds = androidStages, stageControls = stageControls)
@@ -162,6 +164,7 @@ private fun StageControls(
     onToggleStage: (StageId, Boolean) -> Unit,
     onToggleUndeclaredAppOps: (Boolean) -> Unit,
     onRequestHazardousAppOps: (Boolean) -> Unit,
+    onToggleSensitiveHyperOsSwitches: (Boolean) -> Unit,
 ) {
     val stages = uiState.settings.stages
     val controlsEditable = !uiState.isRunning
@@ -176,32 +179,62 @@ private fun StageControls(
         modifier = Modifier.contentColumnWidth(),
     )
 
-    if (stageId == StageId.APP_OPS && stages.appOps) {
-        StageToggleRow(
-            title = "Include safe permission-less AppOps",
-            supportingText = "Also grant non-permission ops (Query Packages, Media Write, Exempt from Suspension) to non-persistent apps",
-            checked = stages.includeUndeclaredAppOps,
-            enabled = controlsEditable,
-            onCheckedChange = onToggleUndeclaredAppOps,
-            modifier = Modifier
-                .contentColumnWidth()
-                .padding(start = 16.dp),
-        )
-        StageToggleRow(
-            title = "Include hazardous / system-altering ops",
-            supportingText = "LEGACY_STORAGE, NO_ISOLATED_STORAGE, MOCK_LOCATION, ACTIVATE_VPN, WRITE_SMS, PROJECT_MEDIA, COMPUTER_CONTROL (non-persistent apps only)",
-            checked = stages.includeHazardousAppOps,
-            enabled = controlsEditable,
-            cautionBadge = "Opt-in",
-            onCheckedChange = onRequestHazardousAppOps,
-            modifier = Modifier
-                .contentColumnWidth()
-                .padding(start = 16.dp),
-        )
+    if (stages.isStageEnabled(stageId)) {
+        when (stageId) {
+            StageId.APP_OPS -> {
+                SubSwitchRow(
+                    title = "Include safe permission-less AppOps",
+                    supportingText = "Also grant non-permission ops (Query Packages, Media Write, Exempt from Suspension) to non-persistent apps",
+                    checked = stages.includeUndeclaredAppOps,
+                    enabled = controlsEditable,
+                    onCheckedChange = onToggleUndeclaredAppOps,
+                )
+                SubSwitchRow(
+                    title = "Include hazardous / system-altering ops",
+                    supportingText = "LEGACY_STORAGE, NO_ISOLATED_STORAGE, MOCK_LOCATION, ACTIVATE_VPN, WRITE_SMS, PROJECT_MEDIA, COMPUTER_CONTROL (non-persistent apps only)",
+                    checked = stages.includeHazardousAppOps,
+                    enabled = controlsEditable,
+                    cautionBadge = "Opt-in",
+                    onCheckedChange = onRequestHazardousAppOps,
+                )
+            }
+            StageId.HYPEROS_PERMISSIONS -> SubSwitchRow(
+                title = "Include sensitive switches",
+                supportingText = "Messages with verification codes, sending MMS, which can cost money, " +
+                    "and the advertising ID",
+                checked = stages.includeSensitiveHyperOsSwitches,
+                enabled = controlsEditable,
+                onCheckedChange = onToggleSensitiveHyperOsSwitches,
+            )
+            else -> Unit
+        }
     }
 
     HorizontalDivider(
         modifier = Modifier.contentColumnWidth(),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+    )
+}
+
+/** A switch that belongs to the stage above it, set off by an indent. */
+@Composable
+private fun SubSwitchRow(
+    title: String,
+    supportingText: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    cautionBadge: String? = null,
+) {
+    StageToggleRow(
+        title = title,
+        supportingText = supportingText,
+        checked = checked,
+        enabled = enabled,
+        onCheckedChange = onCheckedChange,
+        cautionBadge = cautionBadge,
+        modifier = Modifier
+            .contentColumnWidth()
+            .padding(start = 16.dp),
     )
 }

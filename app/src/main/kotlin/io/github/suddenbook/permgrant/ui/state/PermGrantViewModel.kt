@@ -195,6 +195,11 @@ class PermGrantViewModel(
         changeSettings { it.copy(stages = it.stages.copy(includeUndeclaredAppOps = enabled)) }
     }
 
+    /** Toggles whether the HyperOS permissions stage opens the sensitive switches too. */
+    fun setIncludeSensitiveHyperOsSwitches(enabled: Boolean) {
+        changeSettings { it.copy(stages = it.stages.copy(includeSensitiveHyperOsSwitches = enabled)) }
+    }
+
     /** Requests enabling or disabling the hazardous AppOps override; enabling opens the confirmation dialog first. */
     fun requestHazardousAppOpsToggle(enabled: Boolean) {
         if (enabled) {

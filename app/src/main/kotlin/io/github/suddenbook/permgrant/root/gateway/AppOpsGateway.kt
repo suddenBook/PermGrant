@@ -9,6 +9,13 @@ interface AppOpsGateway {
     /** Discovers all AppOps defined by the running Android build dynamically at runtime. */
     fun discoverAppOps(): List<AppOpDescriptor>
 
+    /**
+     * Tells whether HyperOS added an op with this number to the running build. Its ops lie far above the range that
+     * [discoverAppOps] enumerates, every version has added some, and a number the build does not have must never reach
+     * the AppOps service.
+     */
+    fun isVendorOp(opCode: Int): Boolean
+
     /** Checks the effective AppOps mode for an operation on a package and UID. */
     fun checkOperation(opCode: Int, uid: Int, packageName: String): Int
 
